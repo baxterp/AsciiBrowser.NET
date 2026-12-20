@@ -2,7 +2,7 @@ using AsciiBrowser.Web.Rendering;
 
 namespace AsciiBrowser.Web.Models;
 
-/// <summary>A touch device (phone or tablet) as reported by the page. Desktop browsers have no profile and use the column setting.</summary>
+/// <summary>A touch device (phone or tablet) as reported by the page. Desktop browsers have no profile; their page sends the grid size itself.</summary>
 /// <param name="Width">Width of the terminal area in CSS pixels.</param>
 /// <param name="Height">Height of the terminal area in CSS pixels.</param>
 public sealed record DeviceProfile(int Width, int Height, bool Tablet)

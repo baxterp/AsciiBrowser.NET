@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const term = $("term"), screenEl = $("screen"), probe = $("probe"), dd = $("dropdown");
 const BASE = $("app").dataset.base || "/";
-const state = { id: -1, regions: {}, cols: 120, editable: false, busy: 0, scrollY: 0, scrollMax: 0, cw: 8, lh: 16, connected: false };
+const state = { id: -1, regions: {}, cols: 120, rows: 40, editable: false, busy: 0, scrollY: 0, scrollMax: 0, cw: 8, lh: 16, connected: false };
 
 // A random id identifies this browsing session on the server (kept per tab, so a reload resumes the same page).
 function sessionId() {
@@ -17,7 +17,7 @@ function sessionId() {
 }
 const SID = sessionId();
 
-// Phones and tablets: the remote browser is sized to this screen instead of a chosen column count.
+// The remote browser is sized to fit this window or screen. Phones and tablets send pixels, desktops send a grid size.
 const pointer = matchMedia("(pointer: coarse)");
 const TOUCH = pointer.matches;
 pointer.addEventListener("change", () => location.reload());   // e.g. DevTools device mode switched on or off
@@ -25,7 +25,15 @@ document.body.classList.toggle("touch", TOUCH);
 const deviceSize = () => [Math.floor($("screen").clientWidth - 12), Math.floor($("screen").clientHeight - 8)];
 let sentSize = deviceSize();
 const deviceQuery = TOUCH ? `&touch=1&w=${sentSize[0]}&h=${sentSize[1]}&tablet=${Math.min(screen.width, screen.height) >= 600 ? 1 : 0}` : "";
-const hello = () => { if (!TOUCH) return cmd("Hello"); sentSize = deviceSize(); return cmd("Viewport", ...sentSize); };
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+function gridSize() {   // one cell per 7x14px, so the remote page gets this area's size and its CSS behaves as usual
+  const w = $("screen").clientWidth - 14, h = $("screen").clientHeight - 8;
+  const cols = clamp(Math.floor(w / 7), 40, 400);
+  probe.style.fontSize = "100px";
+  const maxWidth = 18 * probe.getBoundingClientRect().width / 1000;             // character width at the largest font size
+  return [cols, clamp(Math.floor(h / (2 * Math.min(w / cols, maxWidth))), 12, 200)];
+}
+const hello = () => { sentSize = TOUCH ? deviceSize() : gridSize(); return cmd(TOUCH ? "Viewport" : "Hello", ...sentSize); };
 
 // ---------- transport (SignalR) ----------
 const conn = new signalR.HubConnectionBuilder()
@@ -97,6 +105,7 @@ function apply(p) {
     for (const [i, runs] of Object.entries(p.rows || {})) term.replaceChild(rowEl(runs), term.children[i]);
   }
   state.id = p.id;
+  state.rows = p.nRows;
 }
 
 function updateStatus(s) {
@@ -122,7 +131,7 @@ function showError(msg) { const e = $("error"); e.hidden = false; e.textContent 
 
 // ---------- controls ----------
 function syncControls(cfg) {
-  for (const k of ["mode", "cols", "color", "charset", "palette", "brightness", "contrast"]) {
+  for (const k of ["mode", "color", "charset", "palette", "brightness", "contrast"]) {
     const el = $(k); if (el && document.activeElement !== el && String(el.value) !== String(cfg[k])) el.value = cfg[k];
   }
   $("invert").checked = !!cfg.invert;
@@ -134,7 +143,6 @@ const go = () => { const u = $("url").value.trim(); if (u) { cmd("Navigate", u);
 $("go").onclick = go; $("url").onkeydown = e => { if (e.key === "Enter") go(); };
 $("full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : $("app").requestFullscreen();
 for (const k of ["mode", "color", "charset", "palette"]) $(k).onchange = e => cmd("Settings", { [k]: e.target.value });
-$("cols").onchange = e => cmd("Settings", { cols: parseInt(e.target.value, 10) });
 for (const k of ["brightness", "contrast"]) $(k).onchange = e => cmd("Settings", { [k]: parseFloat(e.target.value) });
 $("invert").onchange = e => cmd("Settings", { invert: e.target.checked });
 $("theme").onchange = e => { document.body.className = document.body.className.replace(/theme-\w+/, "theme-" + e.target.value); };
@@ -152,6 +160,16 @@ window.addEventListener("resize", () => {
     sentSize = [w, h]; cmd("Viewport", w, h);
   }, 300);
 });
+// Desktop: follow every change to the terminal area (window resized, options shown or hidden, error bar).
+if (!TOUCH) new ResizeObserver(() => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    fitFont();
+    const size = gridSize();
+    if (!state.connected || String(size) === String(sentSize)) return;
+    sentSize = size; cmd("Size", ...size);
+  }, 300);
+}).observe(screenEl);
 $("menu").onclick = () => { document.body.classList.toggle("menu"); window.dispatchEvent(new Event("resize")); };
 
 // ---------- interaction: mouse ----------
@@ -185,7 +203,7 @@ let typed = "", typedTimer = null;
 function flushTyped() { if (typed) { const t = typed; typed = ""; cmd("TypeText", t); } }
 term.addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const k = e.key, page = 560;
+  const k = e.key, page = (state.rows - 2) * 14;
   const send = key => { flushTyped(); cmd("KeyPress", key); };
   if (state.editable) {
     if (k.length === 1) { typed += k; clearTimeout(typedTimer); typedTimer = setTimeout(flushTyped, 60); e.preventDefault(); return; }

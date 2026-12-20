@@ -74,8 +74,16 @@ public sealed class BrowserHub : Hub
 
     // ---- commands from the page ---------------------------------------------------------------------------------
 
-    /// <summary>First call after connecting (and after reconnecting): sends a complete frame.</summary>
-    public Task Hello() => Run(s => s.UseDeviceAsync(Device), true);
+    /// <summary>First call from a desktop page after connecting (and after reconnecting), with the grid size that fits its
+    /// window: sends a complete frame.</summary>
+    public Task Hello(int cols, int rows) => Run(async s =>
+    {
+        await s.UseDeviceAsync(Device);
+        await s.FitAsync(cols, rows);
+    }, true);
+
+    /// <summary>Used by desktop pages when their window changes size.</summary>
+    public Task Size(int cols, int rows) => Run(s => s.FitAsync(cols, rows), true);
 
     /// <summary>Asks for a complete frame again, used when the page notices it missed an update.</summary>
     public Task Resync() => Run(null, true);

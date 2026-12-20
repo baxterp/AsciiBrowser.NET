@@ -393,11 +393,16 @@ public sealed class BrowserSession : IAsyncDisposable
         await _page.WaitForTimeoutAsync(200);
     }
 
-    public async Task ApplySettingsAsync(JsonElement update)
+    public Task ApplySettingsAsync(JsonElement update)
     {
-        bool sizeChanged = Settings.Apply(update);
-        if (_device != null) Settings.Fit(_device.Cols, _device.Rows);       // the screen decides the size on touch devices
-        else if (sizeChanged) await ResizeViewportAsync();
+        Settings.Apply(update);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Fits the grid to a desktop window. Touch devices are sized from their <see cref="DeviceProfile"/> instead.</summary>
+    public async Task FitAsync(int cols, int rows)
+    {
+        if (_device == null && Settings.Fit(Math.Clamp(cols, 40, 400), Math.Clamp(rows, 12, 200))) await ResizeViewportAsync();
     }
 
     /// <summary>Matches the browser to the device now showing this session (null for a desktop). A new size, such as after a

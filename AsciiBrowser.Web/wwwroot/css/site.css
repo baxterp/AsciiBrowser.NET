@@ -19,7 +19,7 @@ button:disabled { opacity:.4; }
 input[type=range] { width:70px; accent-color:var(--fg); }
 #url { flex:1; min-width:160px; }
 #error { background:#500; color:#fcc; padding:4px 10px; border-bottom:1px solid #a00; }
-#screen { position:relative; flex:1; overflow:auto; background:var(--bg); }
+#screen { position:relative; flex:1; min-height:0; overflow:hidden; background:var(--bg); }
 #term { margin:0; padding:4px 6px; outline:none; white-space:pre; color:var(--fg); cursor:default; display:inline-block; min-width:100%; min-height:100%; }
 #term .row { height:var(--lh); }
 #term span { white-space:pre; }
@@ -42,11 +42,11 @@ body.crt:not(.rgb) #term { text-shadow:0 0 5px var(--fg); }
 .touch-only { display:none; }
 #kbd { position:fixed; left:0; bottom:0; width:1px; height:1px; opacity:0; border:0; padding:0; font-size:16px; }
 body.touch .touch-only { display:inline-block; }
-body.touch .desktop-only, body.touch #titlebar, body.touch #options { display:none; }
+body.touch #titlebar, body.touch #options { display:none; }
 body.touch.menu #options { display:flex; }
 body.touch #app { height:100dvh; }
-body.touch #screen { overflow:hidden; touch-action:pinch-zoom; }
-body.touch #screen.zoomed { touch-action:auto; }
+body.touch #screen { touch-action:pinch-zoom; }
+body.touch #screen.zoomed { overflow:auto; touch-action:auto; }
 body.touch button, body.touch select, body.touch input[type=text] { font-size:16px; min-height:36px; }    /* 16px stops iOS zooming on focus */
 body.touch #toolbar { flex-wrap:nowrap; gap:4px; padding:4px; }
 body.touch #url { min-width:0; }

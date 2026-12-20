@@ -70,13 +70,13 @@ Chromium's `isMobile` mode is not used, so a site without a viewport tag is laid
 
 Type a URL or search terms in the address bar. Click links, buttons, checkboxes and fields with the mouse; click a field, then type
 (the status bar shows TYPING). Mouse wheel, arrows, Page Up/Down, Space, Home/End scroll. Tab and Enter go to the page. Dropdowns open
-a list. Modes: Hybrid (default), Semantic (no art), Screenshot (the whole viewport as art). 80/120/160/240 columns, Unicode or strict
-ASCII, theme colours or full RGB, four density palettes, brightness/contrast/invert, four terminal looks, optional CRT effect.
+a list. Modes: Hybrid (default), Semantic (no art), Screenshot (the whole viewport as art). Unicode or strict
+ASCII, full RGB (default) or theme colours, four density palettes, brightness/contrast/invert, four terminal looks, optional CRT effect.
 `GET /api/metrics` shows average navigation, extraction, image-conversion and composition times, frame size and cache hit rate.
 
 ## How it works
 
-One character cell is 7 x 14 CSS pixels. Chromium's viewport is set to `cols*7` by `rows*14`, so it reflows the page to terminal width and
+The grid is fitted to the window, so on desktop the remote page is laid out at the window's size and CSS breakpoints behave as usual. One character cell is 7 x 14 CSS pixels of the remote page. Chromium's viewport is set to `cols*7` by `rows*14`, so it reflows the page to terminal width and
 converting a pixel position to a cell is a division. There is no HTML/CSS engine in this project.
 
     AsciiBrowser.Web
