@@ -18,6 +18,33 @@
     r = d[3] < 8 ? null : { hex: '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, '0')).join(''), a: d[3] / 255 };
     ccache.set(str, r); return r;
   }
+  // ---- shadow DOM ------------------------------------------------------------------------------------------------------
+  // Web components (such as BBC's video player) draw their content in a shadow tree. What is painted is the composed tree:
+  // a host shows its shadow tree, and its own children only where a <slot> places them. These helpers see through that.
+  const up = n => n.parentElement || (n.parentNode && n.parentNode.host) || null;      // parent in the composed tree
+  function has(a, b) {                      // does a contain b, looking through shadow boundaries?
+    for (let n = b; n; n = n.parentNode || n.host) if (n === a) return true;
+    return false;
+  }
+  function kids(el) {                       // the nodes drawn inside an element
+    if (el.tagName === 'SLOT') { const a = el.assignedNodes({ flatten: true }); if (a.length) return a; }
+    return el.shadowRoot ? el.shadowRoot.childNodes : el.childNodes;
+  }
+  // The innermost open shadow root under a point (the document if there is none) and the topmost element there.
+  function deepest(x, y) {
+    let root = document, t = document.elementFromPoint(x, y);
+    while (t && t.shadowRoot) {
+      const i = t.shadowRoot.elementFromPoint(x, y);
+      if (!i || i === t || !t.shadowRoot.contains(i)) break;
+      root = t.shadowRoot; t = i;
+    }
+    return { root, top: t };
+  }
+  const deepAt = (x, y) => deepest(x, y).top;                    // elementFromPoint, down into open shadow trees
+  // elementsFromPoint, topmost first. Asked of the innermost shadow root, the list holds that tree's elements followed by
+  // its host and the page around it, so one call covers every level.
+  const stackAt = (x, y) => deepest(x, y).root.elementsFromPoint(x, y);
+
   // ---- backgrounds -----------------------------------------------------------------------------------------------------
   const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
   const hexOf = rgb => '#' + rgb.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
@@ -52,15 +79,15 @@
   function surface(el) {
     if (!el) return pageBg;
     let v = surfaces.get(el);
-    if (v === undefined) { v = over(fillOf(getComputedStyle(el)), surface(el.parentElement)); surfaces.set(el, v); }
+    if (v === undefined) { v = over(fillOf(getComputedStyle(el)), surface(up(el))); surfaces.set(el, v); }
     return v;
   }
   // Is an element's background on show at a point? Sites often lay content, or transparent layers, over a coloured box, so
   // look down through whatever does not paint over it.
   function bgAt(el, style, x, y) {
-    for (const t of document.elementsFromPoint(x, y)) {
-      if (t === el || el.contains(t)) return true;
-      if (t.contains(el)) return style.pointerEvents === 'none';      // such elements cannot be hit, so assume it shows
+    for (const t of stackAt(x, y)) {
+      if (t === el || has(el, t)) return true;
+      if (has(t, el)) return style.pointerEvents === 'none';      // such elements cannot be hit, so assume it shows
       const s = getComputedStyle(t), f = fillOf(s);
       if (isVis(t) && (VISUAL.has(t.tagName.toLowerCase()) || s.backgroundImage.includes('url(') || (f && f.a >= 0.9))) return false;
     }
@@ -111,10 +138,10 @@
     let v = aroundCache.get(el);
     if (v === undefined) {
       const position = getComputedStyle(el).position;
-      let p = el.parentElement;
+      let p = up(el);
       // Positioned elements escape the clipping of ancestors that are not their containing block.
-      if (position === 'fixed') while (p && !contains(getComputedStyle(p))) p = p.parentElement;
-      else if (position === 'absolute') while (p && getComputedStyle(p).position === 'static' && !contains(getComputedStyle(p))) p = p.parentElement;
+      if (position === 'fixed') while (p && !contains(getComputedStyle(p))) p = up(p);
+      else if (position === 'absolute') while (p && getComputedStyle(p).position === 'static' && !contains(getComputedStyle(p))) p = up(p);
       v = clipInside(p); aroundCache.set(el, v);
     }
     return v;
@@ -144,19 +171,28 @@
   }
   function hit(el, x, y) {                  // is this element actually painted at (x,y)? (handles overlays)
     x = Math.min(Math.max(x, 0), VW - 1); y = Math.min(Math.max(y, 0), VH - 1);
-    const t = document.elementFromPoint(x, y);
-    return !!t && (t === el || el.contains(t) || t.contains(el));
+    const t = deepAt(x, y);
+    return !!t && (t === el || has(el, t) || has(t, el));
   }
   // Like hit(), for pictures: sites often lay transparent elements over them (e.g. a link stretched over a whole story card),
   // so look down the stack and only give up at something that really paints over the picture.
   function seen(el, x, y) {
     x = Math.min(Math.max(x, 0), VW - 1); y = Math.min(Math.max(y, 0), VH - 1);
-    for (const t of document.elementsFromPoint(x, y)) {
-      if (t === el || el.contains(t) || t.contains(el)) return true;
+    for (const t of stackAt(x, y)) {
+      if (t === el || has(el, t) || has(t, el)) return true;
       const s = getComputedStyle(t), bg = col(s.backgroundColor);
-      if (isVis(t) && (VISUAL.has(t.tagName.toLowerCase()) || s.backgroundImage !== 'none' || (bg && bg.a >= 0.5))) return false;
+      if (isVis(t) && (VISUAL.has(t.tagName.toLowerCase()) || s.backgroundImage !== 'none' || (bg && bg.a >= 0.5))) {
+        if (small(t, el)) continue;
+        return false;
+      }
     }
     return false;
+  }
+  // A small widget on a picture, such as the play button on a video's poster, does not hide it: pictures are sampled from a
+  // screenshot, which already has the widget in it, whereas treating it as a cover would cut the picture in two.
+  function small(t, el) {
+    const a = t.getBoundingClientRect(), b = el.getBoundingClientRect();
+    return a.width < b.width * 0.3 && a.height < b.height * 0.3;
   }
   // The tallest visible vertical slice of a picture as [top, bottom], so that one partly under a banner or sticky header is
   // cropped rather than drawn over it.
@@ -206,7 +242,7 @@
     const c = col(style.color);
     if (!c) return null;
     let a = c.a;
-    for (let e = el; e && a > 0; e = e.parentElement) a *= parseFloat(getComputedStyle(e).opacity);
+    for (let e = el; e && a > 0; e = up(e)) a *= parseFloat(getComputedStyle(e).opacity);
     return a >= 0.99 ? c.hex : over({ hex: c.hex, a }, surface(el));
   }
   // Underlines and strike-throughs are not inherited in CSS, but are drawn across descendants, so look up the tree.
@@ -216,7 +252,7 @@
     let v = lineCache.get(el);
     if (v === undefined) {
       const s = getComputedStyle(el);
-      v = s.textDecorationLine + ' ' + (s.display === 'inline-block' || s.position === 'absolute' || s.position === 'fixed' ? '' : decorations(el.parentElement));
+      v = s.textDecorationLine + ' ' + (s.display === 'inline-block' || s.position === 'absolute' || s.position === 'fixed' ? '' : decorations(up(el)));
       lineCache.set(el, v);
     }
     return v;
@@ -336,7 +372,7 @@
       // element is not drawn but is still searched, unless it clips its content.
       const clips = tag !== 'body' && style.overflowX !== 'visible' && style.overflowY !== 'visible';
       if (!clips && !VISUAL.has(tag) && tag !== 'select') {
-        for (const n of el.childNodes) {
+        for (const n of kids(el)) {
           if (n.nodeType === 3) handleText(n, el, style);
           else if (n.nodeType === 1) walk(n);
         }
@@ -408,7 +444,7 @@
     }
 
     if (hasBox) generated(el, '::before');
-    for (const n of el.childNodes) {
+    for (const n of kids(el)) {
       if (n.nodeType === 3) handleText(n, el, style);
       else if (n.nodeType === 1) walk(n);
     }
