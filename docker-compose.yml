@@ -1,0 +1,7 @@
+services:
+  asciibrowser:
+    build: .
+    ports:
+      - "127.0.0.1:8080:8080"     # bound to this machine only
+    shm_size: "1gb"               # Chromium needs more than Docker's default 64 MB /dev/shm
+    restart: unless-stopped

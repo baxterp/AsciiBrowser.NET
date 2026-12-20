@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>AsciiBrowser.Web</RootNamespace>
+    <AssemblyName>AsciiBrowser.Web</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Floating version: restores the newest 1.x Playwright for .NET. Pin an exact version once it works for you. -->
+    <PackageReference Include="Microsoft.Playwright" Version="1.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Scripts\extract.js" />
+  </ItemGroup>
+
+  <!-- Publish Chromium with the app so the server needs no download. Only the headless build is taken, cached under obj, and
+       listed as ordinary publish files so both "dotnet publish" and Visual Studio copy it. It is the build machine's build of
+       Chromium, so this runs on Windows only (for a Windows server). Skip with: -p:IncludeChromium=false -->
+  <Target Name="IncludeChromiumInPublish" BeforeTargets="ComputeResolvedFilesToPublishList" Condition="'$(IncludeChromium)' != 'false' And '$(OS)' == 'Windows_NT'">
+    <PropertyGroup>
+      <ChromiumCacheDir>$(MSBuildProjectDirectory)\obj\chromium</ChromiumCacheDir>
+    </PropertyGroup>
+    <Exec Command="dotnet &quot;$(TargetPath)&quot; --install-browsers --only-shell" EnvironmentVariables="PLAYWRIGHT_BROWSERS_PATH=$(ChromiumCacheDir)" />
+    <ItemGroup>
+      <ChromiumFiles Include="$(ChromiumCacheDir)\**\*" Exclude="$(ChromiumCacheDir)\.links\**" />
+      <ResolvedFileToPublish Include="@(ChromiumFiles)">
+        <RelativePath>chromium\%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+
+</Project>
