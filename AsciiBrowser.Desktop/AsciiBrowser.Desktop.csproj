@@ -10,6 +10,12 @@
     <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
   </PropertyGroup>
 
+  <!-- Release builds are self-contained, so that they can be copied to a PC without .NET installed. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+  </PropertyGroup>
+
   <ItemGroup>
     <EmbeddedResource Include="Scripts\shell.js" LogicalName="shell.js" />
   </ItemGroup>
@@ -26,8 +32,8 @@
     <PropertyGroup>
       <ChromiumCacheDir>$(MSBuildProjectDirectory)\obj\chromium</ChromiumCacheDir>
     </PropertyGroup>
-    <MSBuild Projects="..\AsciiBrowser.Web\AsciiBrowser.Web.csproj" Targets="Build" Properties="Configuration=$(Configuration)" RemoveProperties="RuntimeIdentifier;SelfContained" />
-    <MSBuild Projects="..\AsciiBrowser.Web\AsciiBrowser.Web.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)" RemoveProperties="RuntimeIdentifier;SelfContained">
+    <MSBuild Projects="..\AsciiBrowser.Web\AsciiBrowser.Web.csproj" Targets="Build" Properties="Configuration=$(Configuration)" RemoveProperties="RuntimeIdentifier;SelfContained;NoBuild" />
+    <MSBuild Projects="..\AsciiBrowser.Web\AsciiBrowser.Web.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)" RemoveProperties="RuntimeIdentifier;SelfContained;NoBuild">
       <Output TaskParameter="TargetOutputs" PropertyName="WebDll" />
     </MSBuild>
     <Exec Command="dotnet &quot;$(WebDll)&quot; --install-browsers --only-shell" EnvironmentVariables="PLAYWRIGHT_BROWSERS_PATH=$(ChromiumCacheDir)" />
@@ -38,6 +44,23 @@
         <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       </ResolvedFileToPublish>
     </ItemGroup>
+  </Target>
+
+  <!-- Every Release build also makes the portable app, in ..\portable: the folder "ASCII Browser" (.NET, Chromium and the
+       site's files included; copy it anywhere) and the same folder as ASCII-Browser-portable.zip.
+       Skip with -p:MakePortable=false, or just the zip with -p:MakePortableZip=false. Debug builds do not do this. -->
+  <Target Name="MakePortable" AfterTargets="Build"
+          Condition="'$(Configuration)' == 'Release' And '$(MakePortable)' != 'false' And '$(_IsPublishing)' != 'true'">
+    <PropertyGroup>
+      <PortableRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\portable'))</PortableRoot>
+      <PortableApp>$(PortableRoot)\ASCII Browser</PortableApp>
+      <PortableZip>$(PortableRoot)\ASCII-Browser-portable.zip</PortableZip>
+    </PropertyGroup>
+    <RemoveDir Directories="$(PortableApp)" />
+    <Exec Command="dotnet publish &quot;$(MSBuildProjectFullPath)&quot; -c Release --no-build -p:MakePortable=false -p:PublishDir=&quot;$(PortableApp)&quot;" />
+    <ZipDirectory SourceDirectory="$(PortableApp)" DestinationFile="$(PortableZip)" Overwrite="true"
+                  Condition="'$(MakePortableZip)' != 'false'" />
+    <Message Importance="high" Text="Portable app: $(PortableApp)" />
   </Target>
 
   <ItemGroup>
