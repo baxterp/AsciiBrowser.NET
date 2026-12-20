@@ -1,17 +1,31 @@
 using System.IO;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using AsciiBrowser.Web;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Web.WebView2.Core;
 
 namespace AsciiBrowser.Desktop;
 
-/// <summary>Shows the hosted ASCII Browser site in a WebView2, with a native address bar. The site runs in "shell mode"
-/// (Scripts/shell.js), which collapses its banner to a thin strip.</summary>
+/// <summary>Shows the ASCII Browser site, hosted inside this process, in a WebView2 with a native address bar. The site runs
+/// in "shell mode" (Scripts/shell.js), which collapses its banner to a thin strip.</summary>
 public partial class MainWindow : Window
 {
-    private static readonly Uri Home = new("https://ascii.baxterpearson.co.uk/");
+    private const string TokenCookie = "ascii-token";
+
+    // Only this window may use the local server: without this, any web page or program on the PC could drive it.
+    private readonly string _token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+    private WebApplication? _server;
+    private Uri _home = new("http://127.0.0.1/");
 
     private bool _fullScreen;
     private WindowState _restoreState;
@@ -31,6 +45,16 @@ public partial class MainWindow : Window
     {
         try
         {
+            await StartServerAsync();
+        }
+        catch (Exception ex)
+        {
+            ShowError("Could not start the built-in web server.\n\n" + ex.Message);
+            return;
+        }
+
+        try
+        {
             // Keep the browser profile in the user's own folder; the default (next to the exe) may not be writable.
             var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AsciiBrowser", "WebView2");
             var env = await CoreWebView2Environment.CreateAsync(null, data);
@@ -39,6 +63,7 @@ public partial class MainWindow : Window
             var core = Browser.CoreWebView2;
             await core.AddScriptToExecuteOnDocumentCreatedAsync(LoadShellScript());
             core.WebMessageReceived += OnWebMessage;
+            core.FaviconChanged += async (_, _) => await UpdateIconAsync(core);
             core.DocumentTitleChanged += (_, _) => Title = string.IsNullOrEmpty(core.DocumentTitle) ? "ASCII Browser" : core.DocumentTitle;
             // The window only ever shows the ASCII Browser site; browsing happens on the server.
             core.NavigationStarting += (_, e) => e.Cancel = !IsHome(e.Uri);
@@ -46,7 +71,10 @@ public partial class MainWindow : Window
             core.ContainsFullScreenElementChanged += (_, _) => SetFullScreen(core.ContainsFullScreenElement);
             core.NewWindowRequested += (_, e) => e.Handled = true;
             core.NavigationCompleted += OnNavigationCompleted;
-            core.Navigate(Home.AbsoluteUri);
+            var cookie = core.CookieManager.CreateCookie(TokenCookie, _token, _home.Host, "/");
+            cookie.IsHttpOnly = true;
+            core.CookieManager.AddOrUpdateCookie(cookie);
+            core.Navigate(_home.AbsoluteUri);
         }
         catch (Exception ex)
         {
@@ -83,6 +111,39 @@ public partial class MainWindow : Window
         }
     }
 
+    private async Task StartServerAsync()
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            ApplicationName = typeof(AsciiBrowserServer).Assembly.GetName().Name,     // where the controllers and views are
+            ContentRootPath = AppContext.BaseDirectory,
+            EnvironmentName = Environments.Production,
+        });
+        builder.WebHost.UseUrls("http://127.0.0.1:0");       // loopback only, on any free port
+
+        // A published app carries its own Chromium; a development build downloads it on first use.
+        var chromium = Path.Combine(AppContext.BaseDirectory, "chromium");
+        if (Directory.Exists(chromium))
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["AsciiBrowser:BrowsersPath"] = chromium });
+
+        _server = AsciiBrowserServer.Build(builder, app => app.Use((context, next) =>
+        {
+            if (context.Request.Cookies[TokenCookie] == _token) return next(context);
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        }));
+        await _server.StartAsync();
+        _home = new Uri(_server.Urls.First());
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        base.OnClosed(e);
+        // Closes Chromium too. Run off the UI thread, and do not let a stuck page keep the app open.
+        if (_server is { } server)
+            Task.Run(async () => { await server.StopAsync(); await server.DisposeAsync(); }).Wait(TimeSpan.FromSeconds(8));
+    }
+
     private static string LoadShellScript()
     {
         using var stream = typeof(MainWindow).Assembly.GetManifestResourceStream("shell.js")!;
@@ -90,8 +151,8 @@ public partial class MainWindow : Window
         return reader.ReadToEnd();
     }
 
-    private static bool IsHome(string url) =>
-        Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Home.Scheme && u.Authority == Home.Authority;
+    private bool IsHome(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == _home.Scheme && u.Authority == _home.Authority;
 
     private void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
@@ -104,7 +165,7 @@ public partial class MainWindow : Window
         else
         {
             var reason = e.HttpStatusCode >= 400 ? $"HTTP {e.HttpStatusCode}" : e.WebErrorStatus.ToString();
-            ShowError($"Could not load {Home.AbsoluteUri}\n{reason}");
+            ShowError($"Could not load {_home.AbsoluteUri}\n{reason}");
         }
     }
 
@@ -115,6 +176,26 @@ public partial class MainWindow : Window
         ErrorPanel.Visibility = Visibility.Visible;
         Browser.Visibility = Visibility.Hidden;
         AddressBar.IsEnabled = false;
+    }
+
+    /// <summary>Shows the viewed page's icon in the title bar and taskbar; the default one if it has none.</summary>
+    private async Task UpdateIconAsync(CoreWebView2 core)
+    {
+        var uri = core.FaviconUri;
+        ImageSource? icon = null;
+        if (!string.IsNullOrEmpty(uri))
+        {
+            try
+            {
+                using var stream = await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
+                if (stream is { Length: > 0 }) icon = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            }
+            catch (Exception)
+            {
+                // an icon that cannot be read is not worth reporting
+            }
+        }
+        if (core.FaviconUri == uri) Icon = icon;       // unless the page changed while this one was loading
     }
 
     /// <summary>shell.js reports the address of the page being viewed whenever it changes.</summary>
@@ -155,6 +236,6 @@ public partial class MainWindow : Window
 
     private void Retry_Click(object sender, RoutedEventArgs e)
     {
-        if (Browser.CoreWebView2 != null) Browser.CoreWebView2.Navigate(Home.AbsoluteUri);
+        if (Browser.CoreWebView2 != null) Browser.CoreWebView2.Navigate(_home.AbsoluteUri);
     }
 }

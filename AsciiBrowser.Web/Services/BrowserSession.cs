@@ -438,6 +438,54 @@ public sealed class BrowserSession : IAsyncDisposable
         await _page.WaitForTimeoutAsync(200);
     }
 
+    /// <summary>The icon of the page being viewed, fetched with the session's cookies, or null if it has none.</summary>
+    public async Task<(byte[] Data, string Type)?> FaviconAsync()
+    {
+        const int MaxBytes = 1_000_000;
+        IBrowserContext? context;
+        string href;
+        await Gate.WaitAsync();
+        try
+        {
+            context = _ctx;
+            // Only web pages: nothing is read from disk for a file:// page.
+            if (context == null || _page == null || !_page.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return null;
+            href = await _page.EvaluateAsync<string>(
+                @"() => document.querySelector('link[rel~=""icon""]')?.href || new URL('/favicon.ico', location.href).href");
+        }
+        finally
+        {
+            Gate.Release();
+        }
+
+        // Downloaded outside the lock, so a slow icon does not hold up clicks and typing.
+        if (href.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+        {
+            var comma = href.IndexOf(',');
+            if (comma < 0 || href.Length > MaxBytes) return null;
+            var header = href[5..comma];
+            var body = href[(comma + 1)..];
+            var data = header.EndsWith(";base64", StringComparison.OrdinalIgnoreCase)
+                ? Convert.FromBase64String(Uri.UnescapeDataString(body))
+                : Encoding.UTF8.GetBytes(Uri.UnescapeDataString(body));
+            return (data, header.Split(';')[0]);
+        }
+        if (!href.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return null;
+
+        var response = await context.APIRequest.GetAsync(href, new APIRequestContextOptions { Timeout = 5000 });
+        try
+        {
+            if (!response.Ok || !response.Headers.TryGetValue("content-type", out var type) ||
+                !type.StartsWith("image/", StringComparison.OrdinalIgnoreCase)) return null;
+            var data = await response.BodyAsync();
+            return data.Length is > 0 and <= MaxBytes ? (data, type) : null;
+        }
+        finally
+        {
+            await response.DisposeAsync();
+        }
+    }
+
     // ---- frame production ---------------------------------------------------------------------------------------
 
     private async Task<string> ExtractJsonAsync()
@@ -471,8 +519,7 @@ public sealed class BrowserSession : IAsyncDisposable
         var art = new Dictionary<ExtractItem, ArtCell[][]>();
         if (cfg.Mode == "semantic") return art;
 
-        string ramp = ImageAscii.ResolveRamp(cfg.Palette, cfg.Charset);
-        bool colour = cfg.Color == "rgb";
+        var (sx, sy) = ImageAscii.SamplesPerCell(cfg);
         var shot = new ShotInfo();
 
         foreach (var it in data.Items)
@@ -483,13 +530,15 @@ public sealed class BrowserSession : IAsyncDisposable
             var (r0, c0, dr, dc) = AsciiRenderer.CellSpan(it);
             int nr = dr + 1;
             int nc = Math.Min(dc + 1, cfg.Cols - c0);
-            if (nr <= 0 || nc <= 0 || nr * nc > 240 * 80) continue;
+            if (nr <= 0 || nc <= 0 || nr * nc > 400 * 200) continue;
+
+            bool light = ImageAscii.IsLight(BackgroundBehind(data, it));
 
             bool clipped = it.Cut || it.X < 0 || it.Y < 0 || it.X + it.W > cfg.Cols * CellMetrics.W || it.Y + it.H > cfg.Rows * CellMetrics.H;
             string? key = null;
             if (it.Tag == "img" && !string.IsNullOrEmpty(it.Src) && !clipped)
             {
-                key = string.Join("|", it.Src, nr, nc, ramp, colour, cfg.Brightness, cfg.Contrast, cfg.Invert);
+                key = string.Join("|", it.Src, nr, nc, cfg.Palette, cfg.Charset, cfg.Color, light, cfg.Brightness, cfg.Contrast, cfg.Invert);
                 if (_artCache.TryGetValue(key, out var cached))
                 {
                     _metrics.AddCache(true);
@@ -513,8 +562,8 @@ public sealed class BrowserSession : IAsyncDisposable
                 double x1 = Math.Min(shot.Width, Math.Floor(it.X + it.W)), y1 = Math.Min(shot.Height, Math.Floor(it.Y + it.H));
                 if (x1 <= x0 || y1 <= y0) continue;
 
-                var px = await _sampler!.SampleAsync(x0, y0, x1 - x0, y1 - y0, nc, nr);
-                var cells = ImageAscii.Convert(px, nc, nr, ramp, colour, cfg.Brightness, cfg.Contrast, cfg.Invert);
+                var px = await _sampler!.SampleAsync(x0, y0, x1 - x0, y1 - y0, nc * sx, nr * sy);
+                var cells = ImageAscii.Convert(px, nc, nr, cfg, light);
                 art[it] = cells;
 
                 if (key != null)
@@ -534,6 +583,19 @@ public sealed class BrowserSession : IAsyncDisposable
             }
         }
         return art;
+    }
+
+    /// <summary>The background colour an image sits on: the last one painted under its centre, else the page's.</summary>
+    private static string? BackgroundBehind(ExtractResult data, ExtractItem image)
+    {
+        double x = image.X + image.W / 2, y = image.Y + image.H / 2;
+        var colour = data.PageBg;
+        foreach (var it in data.Items)
+        {
+            if (ReferenceEquals(it, image)) break;
+            if (it.T == "bg" && x >= it.X && x < it.X + it.W && y >= it.Y && y < it.Y + it.H) colour = it.C;
+        }
+        return colour;
     }
 
     private async Task<AsciiGrid?> SnapshotAsync(bool force)
@@ -559,9 +621,9 @@ public sealed class BrowserSession : IAsyncDisposable
             artTimer.Start();
             var png = await _page!.ScreenshotAsync(new PageScreenshotOptions { Type = ScreenshotType.Png });
             var size = await _sampler!.LoadAsync(png);
-            var px = await _sampler.SampleAsync(0, 0, size.Width, size.Height, cfg.Cols, cfg.Rows);
-            string ramp = ImageAscii.ResolveRamp(cfg.Palette, cfg.Charset);
-            var cells = ImageAscii.Convert(px, cfg.Cols, cfg.Rows, ramp, cfg.Color == "rgb", cfg.Brightness, cfg.Contrast, cfg.Invert);
+            var (sx, sy) = ImageAscii.SamplesPerCell(cfg);
+            var px = await _sampler.SampleAsync(0, 0, size.Width, size.Height, cfg.Cols * sx, cfg.Rows * sy);
+            var cells = ImageAscii.Convert(px, cfg.Cols, cfg.Rows, cfg, ImageAscii.IsLight(data.PageBg));
             artTimer.Stop();
 
             grid = new AsciiGrid(cfg.Cols, cfg.Rows, cfg.Charset == "ascii", cfg.Color == "rgb");
@@ -572,6 +634,7 @@ public sealed class BrowserSession : IAsyncDisposable
                     var cell = grid.Cells[r][c];
                     cell.Ch = cells[r][c].Ch;
                     cell.Fg = grid.Fg(cells[r][c].Hex);
+                    cell.Bg = grid.Fg(cells[r][c].BgHex);
                     cell.K = 1;
                 }
             }

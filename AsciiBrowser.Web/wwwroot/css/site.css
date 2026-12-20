@@ -20,11 +20,19 @@ input[type=range] { width:70px; accent-color:var(--fg); }
 #url { flex:1; min-width:160px; }
 #error { background:#500; color:#fcc; padding:4px 10px; border-bottom:1px solid #a00; }
 #screen { position:relative; flex:1; min-height:0; overflow:hidden; background:var(--bg); }
-#term { margin:0; padding:4px 6px; outline:none; white-space:pre; color:var(--fg); cursor:default; display:inline-block; min-width:100%; min-height:100%; }
+#term { font-family:inherit; margin:0; padding:4px 6px; outline:none; white-space:pre; color:var(--fg); cursor:default; display:inline-block; min-width:100%; min-height:100%; }
 #term .row { height:var(--lh); }
 #term span { white-space:pre; }
+#term span.px { display:inline-block; height:var(--lh); vertical-align:top; overflow:hidden; text-shadow:none !important; }
+#term span.big { display:inline-block; position:relative; height:var(--lh); vertical-align:top; }
+#term span.big > span { position:absolute; left:0; top:50%; transform:translateY(-50%); line-height:1; }
+#term .u.big > span { text-decoration:underline; }
+#term .st.big > span { text-decoration:line-through; }
 #term .b { font-weight:bold; }
 #term .u { text-decoration:underline; }
+#term .em { font-style:italic; }
+#term .st { text-decoration:line-through; }
+#term .u.st { text-decoration:underline line-through; }
 #term .i { background:var(--fg); color:var(--bg); }
 #term span[data-r] { cursor:pointer; }
 #term span[data-r]:hover { background:rgba(255,255,255,.18); }

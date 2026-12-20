@@ -72,23 +72,21 @@ public static class AsciiRenderer
                 case "text":
                 {
                     int row = Floor(it.Y + it.H / 2, CellMetrics.H);
-                    int col = (int)Math.Round(it.X / CellMetrics.W);
+                    int col = it.Col ?? (int)Math.Round(it.X / CellMetrics.W);
                     string s = it.S ?? "";
                     int fl = 0;
-                    if (it.Hd > 0 && it.Hd <= 2) s = s.ToUpperInvariant();
-                    if (it.Hd > 0 || it.B) fl |= 1;
+                    // Weight, slant and lines are whatever the page's CSS says; nothing is added for links or headings.
+                    if (it.B) fl |= 1;
+                    if (it.U) fl |= 2;
+                    if (it.I) fl |= 8;
+                    if (it.St) fl |= 16;
                     string? rid = null;
                     if (it.Rg != null)
                     {
-                        if (it.Rg.K == "link") fl |= 2;
                         rid = g.MakeRegion(it.Rg.K, it.X + it.W / 2, it.Y + it.H / 2, it.Rg.Href);
                     }
-                    else if (it.U)
-                    {
-                        fl |= 2;
-                    }
                     if (row < 0 || row >= rows) break;
-                    g.Put(row, col, s, g.Fg(it.C), fl, rid, gap: it.Sp);
+                    g.Put(row, col, s, g.Fg(it.C), fl, rid, gap: it.Sp, scale: it.Sc);
                     break;
                 }
                 case "vis":
@@ -110,6 +108,11 @@ public static class AsciiRenderer
                                 if (cell.K == 2) continue;
                                 cell.Ch = cells[rr][cc].Ch;
                                 cell.Fg = g.Fg(cells[rr][cc].Hex);
+                                if (cells[rr][cc].BgHex is { } under && g.Rgb)
+                                {
+                                    cell.Bg = under;
+                                    cell.Pixels = true;
+                                }
                                 cell.K = 1;
                             }
                         }
@@ -261,8 +264,15 @@ public static class AsciiRenderer
 
             foreach (var cell in line)
             {
-                if (cell.Ch.Length == 0 && cell.K == 2) continue;      // second half of a wide character
+                if (cell.Ch.Length == 0 && cell.K == 2) continue;      // covered by a wide character or by large text
                 string? cbg = g.Rgb ? cell.Bg : null;
+                if (cell.Scale > 1)      // large text is a run of its own: [..., size, cells covered]
+                {
+                    Flush();
+                    sb = null;
+                    runs.Add(new object?[] { cell.Ch, cell.Fg, cbg, cell.Fl, cell.R, cell.Scale, cell.Span });
+                    continue;
+                }
                 if (sb != null && cell.Fg == fg && cbg == bg && cell.Fl == fl && cell.R == rid)
                 {
                     sb.Append(cell.Ch);

@@ -82,6 +82,10 @@ public sealed class SessionManager
         }
     }
 
+    /// <summary>The session with this id if it is already running; unlike <see cref="GetAsync"/> it never starts one.</summary>
+    public BrowserSession? Find(string sid) =>
+        _sessions.TryGetValue(sid, out var lazy) && lazy.IsValueCreated && lazy.Value.IsCompletedSuccessfully ? lazy.Value.Result : null;
+
     public void Stop(string sid)
     {
         if (_sessions.TryGetValue(sid, out var lazy) && lazy.IsValueCreated && lazy.Value.IsCompletedSuccessfully)

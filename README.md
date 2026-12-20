@@ -27,6 +27,16 @@ Try the demo pages by entering `localhost:5080/demo/index.html` in the address b
 
 Visual Studio: open `AsciiBrowser.sln` and press F5.
 
+## Desktop app (Windows)
+
+`AsciiBrowser.Desktop` is a WPF app that runs the site inside its own process (Kestrel on a random loopback port, usable only by
+its window) and shows it in WebView2, so no hosted site is needed. Set it as the startup project and press F5.
+To publish it with the .NET runtime and Chromium included:
+
+    dotnet publish AsciiBrowser.Desktop -p:PublishProfile=FolderProfile
+
+The result is in `publish-desktop`. Users need only the Microsoft Edge WebView2 Runtime, which Windows 11 includes.
+
 ## Publish and host on IIS (Windows)
 
 1. Install the **ASP.NET Core Hosting Bundle** (.NET 10) on the server, and enable the **WebSocket Protocol** Windows feature (SignalR falls back to slower transports without it).
@@ -71,7 +81,7 @@ Chromium's `isMobile` mode is not used, so a site without a viewport tag is laid
 Type a URL or search terms in the address bar. Click links, buttons, checkboxes and fields with the mouse; click a field, then type
 (the status bar shows TYPING). Mouse wheel, arrows, Page Up/Down, Space, Home/End scroll. Tab and Enter go to the page. Dropdowns open
 a list. Modes: Hybrid (default), Semantic (no art), Screenshot (the whole viewport as art). Unicode or strict
-ASCII, full RGB (default) or theme colours, four density palettes, brightness/contrast/invert, four terminal looks, optional CRT effect.
+ASCII, full RGB (default) or theme colours, HD half-blocks (two pixels per character, default) or four density palettes, brightness/contrast/invert, four terminal looks, optional CRT effect.
 `GET /api/metrics` shows average navigation, extraction, image-conversion and composition times, frame size and cache hit rate.
 
 ## How it works
@@ -119,7 +129,7 @@ The project was written without access to NuGet, so these results come from a pa
 ## Known limitations
 
 - Layout is approximate: proportional text is placed on a monospace grid, so spacing is uneven and tall line heights leave blank rows.
-- Web components (shadow DOM), CSS `::before` icons and cross-origin iframe content are not extracted.
+- Web components (shadow DOM), icon-font and absolutely positioned `::before`/`::after` content and cross-origin iframe content are not extracted.
 - Video is a single frame, refreshed when the page changes. Native `<select>` is emulated with a list.
 - Sessions live in memory in one process; do not run several instances behind a load balancer without sticky sessions.
 - The Playwright package version is floating (`1.*`); pin it in the `.csproj` once you have a working build.

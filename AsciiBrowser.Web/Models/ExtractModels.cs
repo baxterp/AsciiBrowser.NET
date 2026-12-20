@@ -41,6 +41,10 @@ public sealed class ExtractItem
     [JsonPropertyName("w")] public double W { get; set; }
     [JsonPropertyName("h")] public double H { get; set; }
     [JsonPropertyName("s")] public string? S { get; set; }            // text content
+    [JsonPropertyName("i")] public bool I { get; set; }               // italic
+    [JsonPropertyName("st")] public bool St { get; set; }             // struck through
+    [JsonPropertyName("sc")] public double Sc { get; set; }           // text size relative to a cell (0 or 1 = normal)
+    [JsonPropertyName("col")] public int? Col { get; set; }           // set when centred text must start elsewhere
     [JsonPropertyName("c")] public string? C { get; set; }            // colour
     [JsonPropertyName("b")] public bool B { get; set; }               // bold
     [JsonPropertyName("u")] public bool U { get; set; }               // underline

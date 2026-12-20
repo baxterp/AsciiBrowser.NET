@@ -83,11 +83,19 @@ function fitFont() {
 
 function rowEl(runs) {
   const div = document.createElement("div"); div.className = "row";
-  for (const [text, fg, bg, fl, rid] of runs) {
+  for (const [text, fg, bg, fl, rid, scale, cells] of runs) {
     const sp = document.createElement("span"); sp.textContent = text;        // textContent: always safely encoded
-    if (fl & 1) sp.classList.add("b"); if (fl & 2) sp.classList.add("u"); if (fl & 4) sp.classList.add("i");
+    if (fl & 1) sp.classList.add("b"); if (fl & 2) sp.classList.add("u"); if (fl & 4) sp.classList.add("i"); if (fl & 8) sp.classList.add("em"); if (fl & 16) sp.classList.add("st");
     if (fg) sp.style.color = fg; if (bg) sp.style.backgroundColor = bg;
+    if (fg && bg && text[0] === "\u2580") {       // HD pixels: painted by CSS, as font glyphs leave stripes between rows
+      sp.classList.add("px"); sp.style.color = "transparent"; sp.style.background = `linear-gradient(${fg} 50%, ${bg} 50%)`;
+    }
     if (rid) { sp.dataset.r = rid; const rg = state.regions[rid]; if (rg && rg.href) sp.title = rg.href; }
+    if (scale) {       // large text: keeps its cells in the row, and spills evenly above and below it
+      const big = document.createElement("span"); big.textContent = text; big.style.fontSize = scale + "em";
+      sp.textContent = ""; sp.classList.add("big"); sp.style.width = cells + "ch"; sp.appendChild(big);
+      if (bg) sp.style.boxShadow = `0 -2px 0 0 ${bg}, 0 2px 0 0 ${bg}`;       // as plain text does, cover the seam between rows
+    }
     div.appendChild(sp);
   }
   return div;
@@ -108,7 +116,18 @@ function apply(p) {
   state.rows = p.nRows;
 }
 
+// The tab (and the desktop app's window) shows the icon of the page being viewed.
+let iconFor = null;
+function setIcon(url) {
+  if (url === iconFor) return;
+  iconFor = url;
+  let link = document.querySelector("link[rel=icon]");
+  if (!link) { link = document.createElement("link"); link.rel = "icon"; document.head.appendChild(link); }
+  link.href = url.startsWith("http") ? `${BASE}api/favicon?sid=${SID}&u=${encodeURIComponent(url)}` : "data:,";
+}
+
 function updateStatus(s) {
+  if (s.url) setIcon(s.url);
   if (s.cfg) syncControls(s.cfg);
   const err = $("error");
   err.hidden = !s.error; err.textContent = s.error ? "ERROR: " + s.error : "";

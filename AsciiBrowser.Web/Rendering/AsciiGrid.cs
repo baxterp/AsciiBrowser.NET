@@ -17,9 +17,12 @@ public sealed class Cell
     public string Ch = " ";
     public string? Fg;
     public string? Bg;
-    public int Fl;          // 1 bold, 2 underline, 4 inverse
+    public int Fl;          // 1 bold, 2 underline, 4 inverse, 8 italic, 16 struck through
     public string? R;       // region id
     public int K;           // 0 empty, 1 art/border, 2 text
+    public bool Pixels;     // Bg is half of an HD image pixel pair
+    public double Scale;    // above 1: Ch is a whole piece of large text, drawn this many times bigger
+    public int Span;        // and covering this many cells, the rest of which are empty
 }
 
 /// <summary>A clickable area: where to click in Chromium (pixels) plus extra data for dropdowns.</summary>
@@ -104,7 +107,7 @@ public sealed class AsciiGrid
 
     /// <summary>Writes text. When push is true and the spot is taken by other text, the text moves right (or to the next row)
     /// instead of overwriting; gap keeps one blank cell between neighbours that had a space between them on the page.</summary>
-    public void Put(int row, int col, string s, string? fg = null, int fl = 0, string? rid = null, bool push = true, bool gap = false)
+    public void Put(int row, int col, string s, string? fg = null, int fl = 0, string? rid = null, bool push = true, bool gap = false, double scale = 1)
     {
         var glyphs = Glyphs.Clean(s, AsciiOnly);
         if (glyphs.Count == 0 || col >= Cols) return;
@@ -112,6 +115,9 @@ public sealed class AsciiGrid
 
         int w = 0;
         foreach (var g in glyphs) w += g.W;
+        int span = scale > 1 ? (int)Math.Ceiling(w * scale - 0.01) : w;
+        if (span > Cols - col) { scale = 1; span = w; }       // no room to draw it large
+        w = span;
 
         int targetRow = -1, targetCol = -1;
         for (int rr = row; rr <= row + 1; rr++)
@@ -133,10 +139,25 @@ public sealed class AsciiGrid
         }
 
         int x = targetCol;
+        if (scale > 1)
+        {
+            for (int i = 0; i < span && x + i < Cols; i++)
+            {
+                var part = Cells[targetRow][x + i];
+                part.Ch = i == 0 ? string.Concat(glyphs.Select(g => g.Ch)) : "";
+                part.Scale = i == 0 ? scale : 0; part.Span = i == 0 ? span : 0;
+                part.Fg = fg; part.Fl = fl; part.R = rid; part.K = 2; part.Pixels = false;
+            }
+            return;
+        }
         foreach (var g in glyphs)
         {
             if (x + g.W > Cols) break;
             var cell = Cells[targetRow][x];
+            // Text over HD image pixels keeps them behind it only if it can still be read (dark on light or light on dark).
+            // Otherwise it gets a plain backing that contrasts with it; the page's own colour might not.
+            if (cell.Pixels && ImageAscii.IsLight(fg) == ImageAscii.IsLight(cell.Bg)) cell.Bg = ImageAscii.IsLight(fg) ? "#181818" : "#f0f0f0";
+            cell.Pixels = false;
             cell.Ch = g.Ch; cell.Fg = fg; cell.Fl = fl; cell.R = rid; cell.K = 2;
             if (g.W == 2 && x + 1 < Cols)
             {
@@ -154,7 +175,7 @@ public sealed class AsciiGrid
             for (int c = Math.Max(0, c0); c <= Math.Min(Cols - 1, c1); c++)
             {
                 var cell = Cells[r][c];
-                cell.Bg = colour; cell.Ch = " "; cell.K = 0; cell.Fl = 0; cell.R = null; cell.Fg = null;
+                cell.Bg = colour; cell.Pixels = false; cell.Ch = " "; cell.K = 0; cell.Fl = 0; cell.R = null; cell.Fg = null;
                 _dirs[r, c] = 0;
             }
         }

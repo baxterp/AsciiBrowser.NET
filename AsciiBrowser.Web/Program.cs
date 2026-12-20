@@ -1,6 +1,4 @@
-using AsciiBrowser.Web.Hubs;
-using AsciiBrowser.Web.Options;
-using AsciiBrowser.Web.Services;
+using AsciiBrowser.Web;
 
 // "dotnet AsciiBrowser.Web.dll --install-browsers [--with-deps]" downloads Chromium and exits (used by the Dockerfile and for first-time setup).
 if (args.Contains("--install-browsers"))
@@ -12,26 +10,6 @@ if (args.Contains("--install-browsers"))
     Environment.Exit(Microsoft.Playwright.Program.Main(installArgs));
 }
 
-var builder = WebApplication.CreateBuilder(args);
-
-builder.Services.Configure<AsciiBrowserOptions>(builder.Configuration.GetSection("AsciiBrowser"));
-builder.Services.AddControllersWithViews();
-builder.Services.AddSignalR();
-
-builder.Services.AddSingleton<RenderMetrics>();
-builder.Services.AddSingleton<ChromiumHost>();
-builder.Services.AddSingleton<SessionManager>();
-builder.Services.AddHostedService<SessionReaper>();
-builder.Services.AddHostedService<FramePump>();
-
-var app = builder.Build();
-
-app.UseStaticFiles();
-app.UseRouting();
-
-app.MapControllerRoute(
-    name: "default",
-    pattern: "{controller=Home}/{action=Index}/{id?}");
-app.MapHub<BrowserHub>("/hub");
+var app = AsciiBrowserServer.Build(WebApplication.CreateBuilder(args));
 
 app.Run();

@@ -6,11 +6,39 @@
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The web project is an executable too; allow publishing this one self-contained while referencing it. -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
   </PropertyGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Scripts\shell.js" LogicalName="shell.js" />
   </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AsciiBrowser.Web\AsciiBrowser.Web.csproj" />
+    <!-- The site's static files, served by the built-in server from next to the exe. -->
+    <Content Include="..\AsciiBrowser.Web\wwwroot\**\*" Link="wwwroot\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Publish Chromium (headless build) with the app, so users need no download. Skip with -p:IncludeChromium=false -->
+  <Target Name="IncludeChromiumInPublish" BeforeTargets="ComputeResolvedFilesToPublishList" Condition="'$(IncludeChromium)' != 'false'">
+    <PropertyGroup>
+      <ChromiumCacheDir>$(MSBuildProjectDirectory)\obj\chromium</ChromiumCacheDir>
+    </PropertyGroup>
+    <MSBuild Projects="..\AsciiBrowser.Web\AsciiBrowser.Web.csproj" Targets="Build" Properties="Configuration=$(Configuration)" RemoveProperties="RuntimeIdentifier;SelfContained" />
+    <MSBuild Projects="..\AsciiBrowser.Web\AsciiBrowser.Web.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)" RemoveProperties="RuntimeIdentifier;SelfContained">
+      <Output TaskParameter="TargetOutputs" PropertyName="WebDll" />
+    </MSBuild>
+    <Exec Command="dotnet &quot;$(WebDll)&quot; --install-browsers --only-shell" EnvironmentVariables="PLAYWRIGHT_BROWSERS_PATH=$(ChromiumCacheDir)" />
+    <ItemGroup>
+      <ChromiumFiles Include="$(ChromiumCacheDir)\**\*" Exclude="$(ChromiumCacheDir)\.links\**" />
+      <ResolvedFileToPublish Include="@(ChromiumFiles)">
+        <RelativePath>chromium\%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />

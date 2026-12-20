@@ -10,7 +10,6 @@ document.addEventListener("DOMContentLoaded", () => {
   style.textContent = `
     #shellbar { display:flex; gap:10px; align-items:center; padding:1px 10px; font-size:12px; border-bottom:1px solid var(--dim); cursor:pointer; user-select:none; }
     #shellbar:hover { background:rgba(255,255,255,.1); }
-    label:has(> #cols) { display:none !important; }    /* the window decides the width */
     body:not(.shell-open) #titlebar, body:not(.shell-open) #toolbar, body:not(.shell-open) #options { display:none !important; }`;
   document.head.appendChild(style);
 
@@ -36,19 +35,6 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!box || document.activeElement === box || box.value === last) return;
     last = box.value;
     window.chrome.webview.postMessage(last);
-  }, 300);
-
-  // Full RGB unless the user picks otherwise. Checked continually, because the server goes back to its own default whenever
-  // it starts a new session (after a site restart, for example).
-  let colour = "rgb", asked = 0;
-  $("color").addEventListener("change", e => { if (e.isTrusted) colour = e.target.value; });
-  setInterval(() => {
-    const el = $("color");
-    if (typeof state === "undefined" || !state.connected || state.id < 0) return;
-    if (el.value === colour || document.activeElement === el || Date.now() - asked < 3000) return;
-    asked = Date.now();
-    el.value = colour;
-    el.dispatchEvent(new Event("change"));
   }, 300);
 
   window.asciiShell = {

@@ -9,7 +9,7 @@ public sealed class RenderSettings
     public int Rows { get; set; } = 40;
     public string Charset { get; set; } = "unicode";    // unicode | ascii
     public string Color { get; set; } = "rgb";          // theme | rgb
-    public string Palette { get; set; } = "classic";    // classic | magic | detailed | blocks
+    public string Palette { get; set; } = "hd";         // classic | magic | detailed | blocks | hd
     public double Brightness { get; set; } = 1.0;
     public double Contrast { get; set; } = 1.0;
     public bool Invert { get; set; }
@@ -19,7 +19,7 @@ public sealed class RenderSettings
     private static readonly HashSet<string> Modes = new() { "hybrid", "semantic", "screenshot" };
     private static readonly HashSet<string> Charsets = new() { "unicode", "ascii" };
     private static readonly HashSet<string> Colors = new() { "theme", "rgb" };
-    private static readonly HashSet<string> Palettes = new() { "classic", "magic", "detailed", "blocks" };
+    private static readonly HashSet<string> Palettes = new() { "classic", "magic", "detailed", "blocks", "hd" };
 
     /// <summary>Sets the grid size, fitted to the window or screen. Returns true if it changed.</summary>
     public bool Fit(int cols, int rows)
