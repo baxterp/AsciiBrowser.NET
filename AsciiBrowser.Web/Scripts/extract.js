@@ -67,6 +67,9 @@
         fill = { hex: hexOf(mean.map((v, i) => (v * a + base[i] * under * (1 - a)) / alpha)), a: alpha };
       }
     }
+    // A translucent element (such as a dialog's dimming backdrop, black at 30% opacity) paints its fill that much fainter.
+    const opacity = parseFloat(style.opacity);
+    if (fill && opacity < 1) fill = { hex: fill.hex, a: fill.a * opacity };
     return fill;
   }
   // As in CSS, the root's background covers the whole page; if it has none, the body's does.
@@ -412,7 +415,8 @@
     if (hasBox && tag !== 'html' && tag !== 'body') {
       // An empty, faint layer is most likely an overlay; drawing it would wipe out the text underneath.
       const box = clipRect(r, clipAround(el));
-      if (box) addBg(el, style, box, el.firstChild ? 0.04 : 0.5);
+      // (Whitespace between the tags does not make a layer less empty.)
+      if (box) addBg(el, style, box, el.firstElementChild || el.textContent.trim() ? 0.04 : 0.5);
       if (style.backgroundImage && style.backgroundImage.startsWith('url(') && box && box.width >= 64 && box.height >= 64 && nvis < 40 && !el.innerText?.trim()) {
         nvis++; items.push({ t: 'vis', tag: 'bg', x: box.left, y: box.top, w: box.width, h: box.height, src: '', alt: '', loaded: true });
       }
