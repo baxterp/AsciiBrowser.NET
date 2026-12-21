@@ -1,4 +1,4 @@
-namespace AsciiBrowser.Web.Options;
+namespace AsciiBrowser.Core.Options;
 
 /// <summary>Bound from the "AsciiBrowser" section of appsettings.json.</summary>
 public sealed class AsciiBrowserOptions

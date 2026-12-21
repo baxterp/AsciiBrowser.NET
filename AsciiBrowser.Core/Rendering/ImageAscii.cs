@@ -1,6 +1,6 @@
-using AsciiBrowser.Web.Models;
+using AsciiBrowser.Core.Models;
 
-namespace AsciiBrowser.Web.Rendering;
+namespace AsciiBrowser.Core.Rendering;
 
 /// <summary>One cell of converted image. <paramref name="BgHex"/> is only set by the half-block (HD) palette.</summary>
 public readonly record struct ArtCell(string Ch, string? Hex, string? BgHex = null);

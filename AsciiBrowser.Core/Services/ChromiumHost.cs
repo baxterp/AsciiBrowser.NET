@@ -1,8 +1,8 @@
-using AsciiBrowser.Web.Options;
+using AsciiBrowser.Core.Options;
 using Microsoft.Extensions.Options;
 using Microsoft.Playwright;
 
-namespace AsciiBrowser.Web.Services;
+namespace AsciiBrowser.Core.Services;
 
 /// <summary>Owns the single shared Chromium process. Every browsing session gets its own isolated browser context inside it
 /// (separate cookies, storage and history), so authentication data is never shared between users.</summary>

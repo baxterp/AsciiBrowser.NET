@@ -1,6 +1,6 @@
 using Microsoft.Playwright;
 
-namespace AsciiBrowser.Web.Services;
+namespace AsciiBrowser.Core.Services;
 
 /// <summary>Downscales regions of a screenshot to one pixel per character cell. Chromium does the decoding and resizing
 /// (in a hidden scratch page), so no native image library is needed on the server.</summary>

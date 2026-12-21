@@ -10,12 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Floating version: restores the newest 1.x Playwright for .NET. Pin an exact version once it works for you. -->
-    <PackageReference Include="Microsoft.Playwright" Version="1.*" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <EmbeddedResource Include="Scripts\extract.js" />
+    <ProjectReference Include="..\AsciiBrowser.Core\AsciiBrowser.Core.csproj" />
   </ItemGroup>
 
   <!-- Publish Chromium with the app so the server needs no download. Only the headless build is taken, cached under obj, and

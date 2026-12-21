@@ -1,7 +1,7 @@
 using System.Text;
-using AsciiBrowser.Web.Models;
+using AsciiBrowser.Core.Models;
 
-namespace AsciiBrowser.Web.Rendering;
+namespace AsciiBrowser.Core.Rendering;
 
 /// <summary>Turns the items extracted from Chromium into a character grid. All layout (wrapping, widths, positions) was already
 /// done by Chromium; this only maps pixel rectangles to cells and draws them.</summary>

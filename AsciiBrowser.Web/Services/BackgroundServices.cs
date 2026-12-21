@@ -1,5 +1,6 @@
 using AsciiBrowser.Web.Hubs;
-using AsciiBrowser.Web.Options;
+using AsciiBrowser.Core.Options;
+using AsciiBrowser.Core.Services;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Options;
 

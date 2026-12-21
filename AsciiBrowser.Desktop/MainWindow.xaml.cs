@@ -1,31 +1,34 @@
 using System.IO;
-using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using AsciiBrowser.Web;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Hosting;
+using AsciiBrowser.Core.Models;
+using AsciiBrowser.Core.Options;
+using AsciiBrowser.Core.Services;
 using Microsoft.Web.WebView2.Core;
 
 namespace AsciiBrowser.Desktop;
 
-/// <summary>Shows the ASCII Browser site, hosted inside this process, in a WebView2 with a native address bar. The site runs
-/// in "shell mode" (Scripts/shell.js), which collapses its banner to a thin strip.</summary>
+/// <summary>Shows the ASCII Browser page (Site/index.html and the shared app.js, from the wwwroot folder next to the exe) in a
+/// WebView2 with a native address bar. There is no web server: the page's commands reach the <see cref="BrowserEngine"/>
+/// directly, through WebView2 messages (Site/js/bridge.js). The page runs in "shell mode" (Scripts/shell.js), which collapses
+/// its banner to a thin strip.</summary>
 public partial class MainWindow : Window
 {
-    private const string TokenCookie = "ascii-token";
+    private const string Host = "ascii.local";
+    private static readonly Uri Home = new($"https://{Host}/index.html");
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    // Only this window may use the local server: without this, any web page or program on the PC could drive it.
-    private readonly string _token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-    private WebApplication? _server;
-    private Uri _home = new("http://127.0.0.1/");
+    // A blank sheet. Answering "not found" instead would leave the previous page's icon showing.
+    private const string PlainIcon = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'>" +
+        "<path d='M3 1h7l3 3v11H3z' fill='#fff' stroke='#555'/><path d='M10 1v3h3' fill='none' stroke='#555'/></svg>";
+
+    private BrowserEngine? _engine;
+    private BrowserConnection? _connection;
 
     private bool _fullScreen;
     private WindowState _restoreState;
@@ -45,11 +48,11 @@ public partial class MainWindow : Window
     {
         try
         {
-            await StartServerAsync();
+            _engine = CreateEngine();
         }
         catch (Exception ex)
         {
-            ShowError("Could not start the built-in web server.\n\n" + ex.Message);
+            ShowError("Could not start the browser engine.\n\n" + ex.Message);
             return;
         }
 
@@ -65,16 +68,16 @@ public partial class MainWindow : Window
             core.WebMessageReceived += OnWebMessage;
             core.FaviconChanged += async (_, _) => await UpdateIconAsync(core);
             core.DocumentTitleChanged += (_, _) => Title = string.IsNullOrEmpty(core.DocumentTitle) ? "ASCII Browser" : core.DocumentTitle;
-            // The window only ever shows the ASCII Browser site; browsing happens on the server.
+            // The window only ever shows the ASCII Browser page; browsing happens in the engine.
             core.NavigationStarting += (_, e) => e.Cancel = !IsHome(e.Uri);
             // The page's full screen button only fills the browser control; the window has to follow it.
             core.ContainsFullScreenElementChanged += (_, _) => SetFullScreen(core.ContainsFullScreenElement);
             core.NewWindowRequested += (_, e) => e.Handled = true;
             core.NavigationCompleted += OnNavigationCompleted;
-            var cookie = core.CookieManager.CreateCookie(TokenCookie, _token, _home.Host, "/");
-            cookie.IsHttpOnly = true;
-            core.CookieManager.AddOrUpdateCookie(cookie);
-            core.Navigate(_home.AbsoluteUri);
+            core.SetVirtualHostNameToFolderMapping(Host, Path.Combine(AppContext.BaseDirectory, "wwwroot"), CoreWebView2HostResourceAccessKind.Allow);
+            core.AddWebResourceRequestedFilter($"https://{Host}/api/*", CoreWebView2WebResourceContext.All);
+            core.WebResourceRequested += OnResourceRequested;
+            core.Navigate(Home.AbsoluteUri);
         }
         catch (Exception ex)
         {
@@ -111,37 +114,30 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task StartServerAsync()
+    private static BrowserEngine CreateEngine()
     {
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        var options = new AsciiBrowserOptions();
+        var settings = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+        if (File.Exists(settings))
         {
-            ApplicationName = typeof(AsciiBrowserServer).Assembly.GetName().Name,     // where the controllers and views are
-            ContentRootPath = AppContext.BaseDirectory,
-            EnvironmentName = Environments.Production,
-        });
-        builder.WebHost.UseUrls("http://127.0.0.1:0");       // loopback only, on any free port
+            using var doc = JsonDocument.Parse(File.ReadAllText(settings), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip });
+            if (doc.RootElement.TryGetProperty("AsciiBrowser", out var section))
+                options = section.Deserialize<AsciiBrowserOptions>(Json) ?? options;
+        }
 
         // A published app carries its own Chromium; a development build downloads it on first use.
         var chromium = Path.Combine(AppContext.BaseDirectory, "chromium");
-        if (Directory.Exists(chromium))
-            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["AsciiBrowser:BrowsersPath"] = chromium });
+        if (Directory.Exists(chromium)) options.BrowsersPath = chromium;
 
-        _server = AsciiBrowserServer.Build(builder, app => app.Use((context, next) =>
-        {
-            if (context.Request.Cookies[TokenCookie] == _token) return next(context);
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            return Task.CompletedTask;
-        }));
-        await _server.StartAsync();
-        _home = new Uri(_server.Urls.First());
+        return new BrowserEngine(options);
     }
 
     protected override void OnClosed(EventArgs e)
     {
         base.OnClosed(e);
         // Closes Chromium too. Run off the UI thread, and do not let a stuck page keep the app open.
-        if (_server is { } server)
-            Task.Run(async () => { await server.StopAsync(); await server.DisposeAsync(); }).Wait(TimeSpan.FromSeconds(8));
+        if (_engine is { } engine)
+            Task.Run(async () => { if (_connection != null) await _connection.DisposeAsync(); await engine.DisposeAsync(); }).Wait(TimeSpan.FromSeconds(8));
     }
 
     private static string LoadShellScript()
@@ -151,8 +147,8 @@ public partial class MainWindow : Window
         return reader.ReadToEnd();
     }
 
-    private bool IsHome(string url) =>
-        Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == _home.Scheme && u.Authority == _home.Authority;
+    private static bool IsHome(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Home.Scheme && u.Authority == Home.Authority;
 
     private void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
@@ -165,7 +161,7 @@ public partial class MainWindow : Window
         else
         {
             var reason = e.HttpStatusCode >= 400 ? $"HTTP {e.HttpStatusCode}" : e.WebErrorStatus.ToString();
-            ShowError($"Could not load {_home.AbsoluteUri}\n{reason}");
+            ShowError($"Could not load {Home.AbsoluteUri}\n{reason}");
         }
     }
 
@@ -198,12 +194,124 @@ public partial class MainWindow : Window
         if (core.FaviconUri == uri) Icon = icon;       // unless the page changed while this one was loading
     }
 
-    /// <summary>shell.js reports the address of the page being viewed whenever it changes.</summary>
+    /// <summary>Two kinds of message from the page: shell.js reports the address of the page being viewed (a string), and
+    /// bridge.js sends the browser's commands (an object).</summary>
     private void OnWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         if (!IsHome(e.Source)) return;
-        if (!UrlBox.IsKeyboardFocused) UrlBox.Text = e.TryGetWebMessageAsString();
+        using var doc = JsonDocument.Parse(e.WebMessageAsJson);
+        var root = doc.RootElement;
+        if (root.ValueKind == JsonValueKind.String)
+        {
+            if (!UrlBox.IsKeyboardFocused) UrlBox.Text = root.GetString();
+            return;
+        }
+
+        switch (root.GetProperty("t").GetString())
+        {
+            case "connect":
+                OnConnect(root);
+                break;
+            case "invoke":
+                var args = root.GetProperty("args").EnumerateArray().Select(a => a.Clone()).ToArray();
+                _ = InvokeAsync(root.GetProperty("id").GetInt32(), root.GetProperty("method").GetString() ?? "", args);
+                break;
+        }
     }
+
+    private void OnConnect(JsonElement message)
+    {
+        var old = _connection;
+        _connection = null;
+        if (old != null) _ = old.DisposeAsync();      // the page was reloaded; its session carries on under the same id
+
+        DeviceProfile? device = null;
+        if (message.TryGetProperty("device", out var d) && d.ValueKind == JsonValueKind.Object)
+            device = new DeviceProfile(d.GetProperty("w").GetInt32(), d.GetProperty("h").GetInt32(), d.GetProperty("tablet").GetBoolean());
+        try
+        {
+            _connection = _engine!.Connect(message.GetProperty("sid").GetString() ?? "", new PageSink(this), device);
+        }
+        catch (Exception ex)
+        {
+            Post(new { t = "fatal", p = ex.Message });
+        }
+    }
+
+    private async Task InvokeAsync(int id, string method, JsonElement[] args)
+    {
+        var connection = _connection;
+        string? error = null;
+        try
+        {
+            if (connection == null) throw new InvalidOperationException("Not connected.");
+            await connection.InvokeAsync(method, args);
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        Post(new { t = "result", id, error });
+    }
+
+    /// <summary>Sends a message to the page (any thread).</summary>
+    private void Post(object message)
+    {
+        var json = JsonSerializer.Serialize(message, Json);
+        Dispatcher.InvokeAsync(() => Browser.CoreWebView2?.PostWebMessageAsJson(json));
+    }
+
+    private sealed class PageSink : IFrameSink
+    {
+        private readonly MainWindow _window;
+        public PageSink(MainWindow window) => _window = window;
+
+        public Task SendFrameAsync(FramePayload frame, CancellationToken ct)
+        {
+            _window.Post(new { t = "frame", p = frame });
+            return Task.CompletedTask;
+        }
+
+        public Task SendFatalAsync(string message, CancellationToken ct)
+        {
+            _window.Post(new { t = "fatal", p = message });
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>The page's two plain HTTP calls, answered here: interrupting a load, and the icon of the page being viewed.</summary>
+    private async void OnResourceRequested(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        if (!Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out var uri)) return;
+        var deferral = e.GetDeferral();
+        try
+        {
+            var env = Browser.CoreWebView2.Environment;
+            var sid = System.Web.HttpUtility.ParseQueryString(uri.Query)["sid"] ?? "";
+            if (uri.AbsolutePath == "/api/stop")
+            {
+                if (SessionIdIsValid(sid)) _engine?.Stop(sid);
+                e.Response = env.CreateWebResourceResponse(null, 200, "OK", "");
+            }
+            else if (uri.AbsolutePath == "/api/favicon")
+            {
+                (byte[] Data, string Type)? icon = null;
+                try { if (_engine != null) icon = await _engine.FaviconAsync(sid); }
+                catch (Exception) { /* the page navigated away, the download failed, or the type made no sense */ }
+
+                // The bytes come from another site: never let them run as a document of this one (an SVG can hold script).
+                const string safety = "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox\nX-Content-Type-Options: nosniff\n";
+                var (data, type) = icon is { } i ? (i.Data, i.Type) : (Encoding.UTF8.GetBytes(PlainIcon), "image/svg+xml");
+                e.Response = env.CreateWebResourceResponse(new MemoryStream(data), 200, "OK", safety + "Content-Type: " + type);
+            }
+        }
+        finally
+        {
+            deferral.Complete();
+        }
+    }
+
+    private static bool SessionIdIsValid(string sid) => SessionManager.IsValidId(sid);
 
     private async Task NavigateAsync()
     {
@@ -236,6 +344,6 @@ public partial class MainWindow : Window
 
     private void Retry_Click(object sender, RoutedEventArgs e)
     {
-        if (Browser.CoreWebView2 != null) Browser.CoreWebView2.Navigate(_home.AbsoluteUri);
+        if (Browser.CoreWebView2 != null) Browser.CoreWebView2.Navigate(Home.AbsoluteUri);
     }
 }

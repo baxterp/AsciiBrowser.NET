@@ -6,8 +6,6 @@
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <!-- The web project is an executable too; allow publishing this one self-contained while referencing it. -->
-    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
   </PropertyGroup>
 
   <!-- Release builds are self-contained, so that they can be copied to a PC without .NET installed. -->
@@ -21,10 +19,16 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\AsciiBrowser.Web\AsciiBrowser.Web.csproj" />
-    <!-- The site's static files, served by the built-in server from next to the exe. -->
-    <Content Include="..\AsciiBrowser.Web\wwwroot\**\*" Link="wwwroot\%(RecursiveDir)%(Filename)%(Extension)"
+    <ProjectReference Include="..\AsciiBrowser.Core\AsciiBrowser.Core.csproj" />
+    <!-- The page's files, shown from next to the exe. The styles and app.js are shared with the web site; the page itself
+         (Site\index.html) and its stand-in for the SignalR client (Site\js\bridge.js) are this app's own. -->
+    <Content Include="..\AsciiBrowser.Web\wwwroot\css\**\*" Link="wwwroot\css\%(RecursiveDir)%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\AsciiBrowser.Web\wwwroot\js\**\*" Link="wwwroot\js\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Site\**\*" Link="wwwroot\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- Publish Chromium (headless build) with the app, so users need no download. Skip with -p:IncludeChromium=false -->

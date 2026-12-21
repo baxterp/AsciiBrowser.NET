@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace AsciiBrowser.Web.Models;
+namespace AsciiBrowser.Core.Models;
 
 /// <summary>What Scripts/extract.js returns (as a JSON string) after walking the live Chromium DOM.</summary>
 public sealed class ExtractResult

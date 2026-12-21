@@ -1,6 +1,6 @@
-using AsciiBrowser.Web.Rendering;
+using AsciiBrowser.Core.Rendering;
 
-namespace AsciiBrowser.Web.Models;
+namespace AsciiBrowser.Core.Models;
 
 /// <summary>A touch device (phone or tablet) as reported by the page. Desktop browsers have no profile; their page sends the grid size itself.</summary>
 /// <param name="Width">Width of the terminal area in CSS pixels.</param>

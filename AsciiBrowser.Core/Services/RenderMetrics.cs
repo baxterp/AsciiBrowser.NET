@@ -1,4 +1,4 @@
-namespace AsciiBrowser.Web.Services;
+namespace AsciiBrowser.Core.Services;
 
 /// <summary>Counters for navigation time, DOM extraction, image conversion, frame composition, frame size and cache hits.</summary>
 public sealed class RenderMetrics

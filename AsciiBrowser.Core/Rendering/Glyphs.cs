@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace AsciiBrowser.Web.Rendering;
+namespace AsciiBrowser.Core.Rendering;
 
 /// <summary>One displayable character (a Unicode scalar, or one ASCII char) and how many terminal columns it occupies.</summary>
 public readonly record struct Glyph(string Ch, int W);

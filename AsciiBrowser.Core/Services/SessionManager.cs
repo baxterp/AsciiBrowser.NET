@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
-using AsciiBrowser.Web.Models;
-using AsciiBrowser.Web.Options;
+using AsciiBrowser.Core.Models;
+using AsciiBrowser.Core.Options;
 using Microsoft.Extensions.Options;
 
-namespace AsciiBrowser.Web.Services;
+namespace AsciiBrowser.Core.Services;
 
 /// <summary>Creates, finds and expires browsing sessions. A session is keyed by the random id the page generates, and the
 /// first access starts its isolated Chromium context.</summary>

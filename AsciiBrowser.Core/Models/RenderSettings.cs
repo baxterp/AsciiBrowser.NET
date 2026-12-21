@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace AsciiBrowser.Web.Models;
+namespace AsciiBrowser.Core.Models;
 
 public sealed class RenderSettings
 {

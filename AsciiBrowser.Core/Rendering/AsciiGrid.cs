@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
-using AsciiBrowser.Web.Models;
+using AsciiBrowser.Core.Models;
 
-namespace AsciiBrowser.Web.Rendering;
+namespace AsciiBrowser.Core.Rendering;
 
 /// <summary>One character cell = 7 x 14 CSS pixels (a 1:2 terminal aspect). Chromium's viewport is set to cols*7 by rows*14,
 /// so converting a pixel coordinate to a cell is a plain division.</summary>

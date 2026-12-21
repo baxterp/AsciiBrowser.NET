@@ -1,6 +1,6 @@
 using System.Text.Json;
-using AsciiBrowser.Web.Models;
-using AsciiBrowser.Web.Services;
+using AsciiBrowser.Core.Models;
+using AsciiBrowser.Core.Services;
 using Microsoft.AspNetCore.SignalR;
 
 namespace AsciiBrowser.Web.Hubs;

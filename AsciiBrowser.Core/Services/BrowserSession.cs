@@ -4,12 +4,12 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using AsciiBrowser.Web.Models;
-using AsciiBrowser.Web.Options;
-using AsciiBrowser.Web.Rendering;
+using AsciiBrowser.Core.Models;
+using AsciiBrowser.Core.Options;
+using AsciiBrowser.Core.Rendering;
 using Microsoft.Playwright;
 
-namespace AsciiBrowser.Web.Services;
+namespace AsciiBrowser.Core.Services;
 
 /// <summary>One user's browsing session: an isolated Chromium context plus the state needed to send incremental frames.
 /// All public operations must run while holding <see cref="Gate"/> (RunAsync and PollAsync do that).</summary>
