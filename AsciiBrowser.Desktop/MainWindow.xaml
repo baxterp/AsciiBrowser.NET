@@ -4,83 +4,6 @@
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         Title="ASCII Browser" Width="1200" Height="800" MinWidth="500" MinHeight="300"
         Background="#04110A" WindowStartupLocation="CenterScreen">
-    <Window.Resources>
-        <!-- The colours of the site's green phosphor theme. -->
-        <SolidColorBrush x:Key="Green" Color="#33FF66" />
-        <SolidColorBrush x:Key="Dim" Color="#1C5A30" />
-        <SolidColorBrush x:Key="Panel" Color="#0B2113" />
-        <SolidColorBrush x:Key="Hover" Color="#143D22" />
-        <SolidColorBrush x:Key="Ink" Color="#04110A" />
-
-        <Style TargetType="Button">
-            <Setter Property="Foreground" Value="{StaticResource Green}" />
-            <Setter Property="Background" Value="{StaticResource Panel}" />
-            <Setter Property="BorderBrush" Value="{StaticResource Dim}" />
-            <Setter Property="Height" Value="34" />
-            <Setter Property="MinWidth" Value="34" />
-            <Setter Property="Margin" Value="0,0,6,0" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Face" CornerRadius="8" BorderThickness="1" Padding="{TemplateBinding Padding}"
-                                Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Face" Property="Background" Value="{StaticResource Hover}" />
-                                <Setter TargetName="Face" Property="BorderBrush" Value="{StaticResource Green}" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Face" Property="BorderBrush" Value="{StaticResource Green}" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Face" Property="Background" Value="{StaticResource Dim}" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.4" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
-            <Setter Property="FontSize" Value="14" />
-        </Style>
-
-        <Style x:Key="AddressBox" TargetType="TextBox">
-            <Setter Property="Foreground" Value="{StaticResource Green}" />
-            <Setter Property="CaretBrush" Value="{StaticResource Green}" />
-            <Setter Property="SelectionBrush" Value="{StaticResource Green}" />
-            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TextBox">
-                        <Border x:Name="Face" CornerRadius="17" BorderThickness="1" Padding="12,0"
-                                Background="{StaticResource Ink}" BorderBrush="{StaticResource Dim}">
-                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Face" Property="BorderBrush" Value="#2E8B4A" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Face" Property="BorderBrush" Value="{StaticResource Green}" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.4" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-    </Window.Resources>
     <DockPanel>
         <DockPanel x:Name="AddressBar" DockPanel.Dock="Top" Margin="8" IsEnabled="False">
             <Button x:Name="BackButton" DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE72B;"
@@ -90,9 +13,24 @@
             <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE72C;"
                     ToolTip="Refresh" AutomationProperties.Name="Refresh" Tag="reload" Click="SiteButton_Click" />
             <Button DockPanel.Dock="Right" Content="GO" Margin="6,0,0,0" MinWidth="56" FontWeight="Bold" Click="Go_Click" />
+            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE734;" Margin="6,0,0,0"
+                    ToolTip="Bookmark this page (Ctrl+D)" AutomationProperties.Name="Bookmark this page" Click="Star_Click" />
             <TextBox x:Name="UrlBox" Style="{StaticResource AddressBox}" ToolTip="Enter a URL or search terms (Ctrl+L)"
                      KeyDown="UrlBox_KeyDown" />
         </DockPanel>
+        <Border x:Name="BookmarkBar" DockPanel.Dock="Top" Margin="8,0,8,6" Padding="0,0,0,6"
+                BorderBrush="{StaticResource Dim}" BorderThickness="0,0,0,1" Background="Transparent">
+            <Border.ContextMenu>
+                <ContextMenu x:Name="BarMenu" Opened="BarMenu_Opened" />
+            </Border.ContextMenu>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Manage" Height="26" Padding="10,0" Margin="6,0,0,0"
+                        ToolTip="Edit, move and delete bookmarks" Click="Manage_Click" />
+                <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Focusable="False">
+                    <StackPanel x:Name="BookmarkItems" Orientation="Horizontal" />
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
         <Grid>
             <wv2:WebView2 x:Name="Browser" DefaultBackgroundColor="#04110A" />
             <StackPanel x:Name="ErrorPanel" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20">

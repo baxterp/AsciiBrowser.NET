@@ -30,6 +30,9 @@ public partial class MainWindow : Window
     private BrowserEngine? _engine;
     private BrowserConnection? _connection;
 
+    private readonly BookmarkStore _bookmarks = new(BookmarkStore.DefaultPath());
+    private string _pageUrl = "";
+
     private bool _fullScreen;
     private WindowState _restoreState;
 
@@ -37,9 +40,12 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Loaded += async (_, _) => await StartAsync();
+        _bookmarks.Changed += RebuildBookmarks;
+        RebuildBookmarks();
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.L && Keyboard.Modifiers == ModifierKeys.Control) { FocusAddress(); e.Handled = true; }
+            else if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control) { AddCurrentPage(null); e.Handled = true; }
             else if (e.Key == Key.F11) { ToggleFullScreen(); e.Handled = true; }
         };
     }
@@ -96,7 +102,7 @@ public partial class MainWindow : Window
     {
         if (on == _fullScreen) return;
         _fullScreen = on;
-        AddressBar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        AddressBar.Visibility = BookmarkBar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         if (on)
         {
             _restoreState = WindowState;
@@ -203,7 +209,8 @@ public partial class MainWindow : Window
         var root = doc.RootElement;
         if (root.ValueKind == JsonValueKind.String)
         {
-            if (!UrlBox.IsKeyboardFocused) UrlBox.Text = root.GetString();
+            _pageUrl = root.GetString() ?? "";
+            if (!UrlBox.IsKeyboardFocused) UrlBox.Text = _pageUrl;
             return;
         }
 
@@ -346,4 +353,144 @@ public partial class MainWindow : Window
     {
         if (Browser.CoreWebView2 != null) Browser.CoreWebView2.Navigate(Home.AbsoluteUri);
     }
+
+    // ---- bookmarks ----------------------------------------------------------------------------------------------
+
+    private async void OpenBookmark(string url)
+    {
+        UrlBox.Text = url;
+        await NavigateAsync();
+    }
+
+    /// <summary>The page being viewed, as a name and an address (the address box if the page has not reported one).</summary>
+    private (string Name, string Url) CurrentPage()
+    {
+        var url = _pageUrl.Length > 0 ? _pageUrl : UrlBox.Text.Trim();
+        var name = (Browser.CoreWebView2?.DocumentTitle ?? "").Replace(" - ASCII Browser", "").Trim();
+        if (name == "ASCII Browser") name = "";
+        return (name.Length > 0 ? name : url, url);
+    }
+
+    private void AddCurrentPage(BookmarkNode? folder)
+    {
+        var (name, url) = CurrentPage();
+        if (url.Length == 0 || url.StartsWith("about:", StringComparison.OrdinalIgnoreCase) || url.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        {
+            System.Media.SystemSounds.Beep.Play();      // nothing worth keeping is on show
+            return;
+        }
+        BookmarkActions.AddBookmark(this, _bookmarks, name, url, folder);
+    }
+
+    private void RebuildBookmarks()
+    {
+        BookmarkItems.Children.Clear();
+        if (_bookmarks.Bar.Count == 0)
+        {
+            BookmarkItems.Children.Add(new TextBlock
+            {
+                Text = "Bookmarks go here. Press the star (Ctrl+D) to add the page you are viewing; right-click for more.",
+                Foreground = (Brush)FindResource("Dim"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0),
+            });
+            return;
+        }
+        foreach (var node in _bookmarks.Bar) BookmarkItems.Children.Add(MakeBarButton(node));
+    }
+
+    private Button MakeBarButton(BookmarkNode node)
+    {
+        var icon = new TextBlock
+        {
+            Text = node.IsFolder ? "\uE8B7" : "\uE734", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+            FontSize = 12, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center,
+        };
+        var label = new TextBlock { Text = node.Name, MaxWidth = 180, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        var panel = new StackPanel { Orientation = Orientation.Horizontal };
+        panel.Children.Add(icon);
+        panel.Children.Add(label);
+        var button = new Button { Content = panel, Height = 26, Padding = new Thickness(10, 0, 10, 0), ToolTip = node.IsFolder ? node.Name : node.Name + "\n" + node.Url };
+        button.Click += (_, _) =>
+        {
+            if (node.IsFolder) ShowFolderMenu(button, node);
+            else OpenBookmark(node.Url!);
+        };
+
+        var menu = ThemedMenu();
+        if (node.IsFolder)
+        {
+            menu.Items.Add(Item("Add current page here", () => AddCurrentPage(node)));
+            menu.Items.Add(Item("New folder inside", () => BookmarkActions.AddFolder(this, _bookmarks, node)));
+            menu.Items.Add(new Separator());
+        }
+        else
+        {
+            menu.Items.Add(Item("Open", () => OpenBookmark(node.Url!)));
+        }
+        menu.Items.Add(Item("Edit...", () => BookmarkActions.Edit(this, _bookmarks, node)));
+        menu.Items.Add(Item("Move left", () => _bookmarks.Shift(node, -1)));
+        menu.Items.Add(Item("Move right", () => _bookmarks.Shift(node, 1)));
+        menu.Items.Add(Item("Delete", () => BookmarkActions.Delete(this, _bookmarks, node)));
+        button.ContextMenu = menu;
+        return button;
+    }
+
+    private ContextMenu ThemedMenu() => new()
+    {
+        Background = (Brush)FindResource("Panel"), Foreground = (Brush)FindResource("Green"), BorderBrush = (Brush)FindResource("Dim"),
+    };
+
+    private static MenuItem Item(string header, Action click)
+    {
+        var item = new MenuItem { Header = header };
+        item.Click += (_, _) => click();
+        return item;
+    }
+
+    /// <summary>Drops a folder's contents down from its button; folders inside it open as sub-menus.</summary>
+    private void ShowFolderMenu(Button button, BookmarkNode folder)
+    {
+        var menu = ThemedMenu();
+        menu.PlacementTarget = button;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        FillFolderMenu(menu.Items, folder);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("Add current page here", () => AddCurrentPage(folder)));
+        menu.IsOpen = true;
+    }
+
+    private void FillFolderMenu(ItemCollection items, BookmarkNode folder)
+    {
+        if (folder.Children!.Count == 0) items.Add(new MenuItem { Header = "(empty)", IsEnabled = false });
+        foreach (var child in folder.Children)
+        {
+            if (child.IsFolder)
+            {
+                var sub = new MenuItem { Header = child.Name };
+                FillFolderMenu(sub.Items, child);
+                items.Add(sub);
+            }
+            else
+            {
+                var url = child.Url!;
+                items.Add(Item(child.Name, () => OpenBookmark(url)));
+            }
+        }
+    }
+
+    private void BarMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        BarMenu.Items.Clear();
+        BarMenu.Background = (Brush)FindResource("Panel");
+        BarMenu.Foreground = (Brush)FindResource("Green");
+        BarMenu.Items.Add(Item("Bookmark this page", () => AddCurrentPage(null)));
+        BarMenu.Items.Add(Item("New folder...", () => BookmarkActions.AddFolder(this, _bookmarks)));
+        BarMenu.Items.Add(new Separator());
+        BarMenu.Items.Add(Item("Manage bookmarks...", ShowManager));
+    }
+
+    private void ShowManager() => new ManageBookmarksWindow(_bookmarks, OpenBookmark) { Owner = this }.ShowDialog();
+
+    private void Star_Click(object sender, RoutedEventArgs e) => AddCurrentPage(null);
+
+    private void Manage_Click(object sender, RoutedEventArgs e) => ShowManager();
 }
