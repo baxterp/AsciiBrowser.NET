@@ -24,6 +24,8 @@
                 <ContextMenu x:Name="BarMenu" Opened="BarMenu_Opened" />
             </Border.ContextMenu>
             <DockPanel>
+                <Button DockPanel.Dock="Right" Content="About" Height="26" Padding="10,0" Margin="6,0,0,0"
+                        ToolTip="About ASCII Browser (F1)" Click="About_Click" />
                 <Button DockPanel.Dock="Right" Content="Manage" Height="26" Padding="10,0" Margin="6,0,0,0"
                         ToolTip="Edit, move and delete bookmarks" Click="Manage_Click" />
                 <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Focusable="False">

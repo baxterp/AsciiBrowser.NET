@@ -223,6 +223,7 @@ if (!TOUCH) new ResizeObserver(() => {
     sentSize = size; cmd("Size", ...size);
   }, 300);
 }).observe(screenEl);
+$("about-link").onclick = e => { e.preventDefault(); $("about").showModal(); };
 $("menu").onclick = () => { document.body.classList.toggle("menu"); window.dispatchEvent(new Event("resize")); };
 
 // ---------- interaction: mouse ----------

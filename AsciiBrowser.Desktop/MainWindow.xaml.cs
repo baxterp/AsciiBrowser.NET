@@ -46,6 +46,7 @@ public partial class MainWindow : Window
         {
             if (e.Key == Key.L && Keyboard.Modifiers == ModifierKeys.Control) { FocusAddress(); e.Handled = true; }
             else if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control) { AddCurrentPage(null); e.Handled = true; }
+            else if (e.Key == Key.F1 && Keyboard.Modifiers == ModifierKeys.None) { ShowAbout(); e.Handled = true; }
             else if (e.Key == Key.F11) { ToggleFullScreen(); e.Handled = true; }
         };
     }
@@ -508,6 +509,14 @@ public partial class MainWindow : Window
     private void ShowManager() => new ManageBookmarksWindow(_bookmarks, OpenBookmark) { Owner = this }.ShowDialog();
 
     private void Star_Click(object sender, RoutedEventArgs e) => AddCurrentPage(null);
+
+    // The About box is part of the page, so the website and this app share it.
+    private async void ShowAbout()
+    {
+        if (Browser.CoreWebView2 != null) await Browser.ExecuteScriptAsync("document.getElementById('about-link')?.click()");
+    }
+
+    private void About_Click(object sender, RoutedEventArgs e) => ShowAbout();
 
     private void Manage_Click(object sender, RoutedEventArgs e) => ShowManager();
 }

@@ -39,10 +39,18 @@
   </div>
   <div id="error" hidden></div>
   <div id="screen"><pre id="term" tabindex="0"></pre><div id="imgs"></div><div id="scan"></div></div>
-  <div id="status"><span id="st-left">Status: Connecting...</span><span id="st-brand"><a href="https://baxterpearson.co.uk" target="_blank" rel="noopener" title="ASCII Browser by Baxter Pearson, Fullstack Microsoft Software and Web Developer">by BaxterPearson_</a></span><span id="st-right"></span></div>
+  <div id="status"><span id="st-left">Status: Connecting...</span><span id="st-brand"><a id="about-link" href="#" title="About ASCII Browser">About</a> &middot; <a href="https://baxterpearson.co.uk" target="_blank" rel="noopener" title="ASCII Browser by Baxter Pearson, Fullstack Microsoft Software and Web Developer">by BaxterPearson_</a></span><span id="st-right"></span></div>
 </div>
 <input id="kbd" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Type into the page">
 <span id="probe">0000000000</span>
+<dialog id="about" aria-labelledby="about-title">
+  <h2 id="about-title">ASCII BROWSER v1.0</h2>
+  <p>A web browser that draws pages as text. A real Chromium loads each page and it is shown here as characters, so any site can be read in a terminal-style window.</p>
+  <p>Created by <b>Baxter Pearson</b>, Fullstack Microsoft Software and Web Developer. Baxter designed and built both this website and the ASCII Browser desktop app.</p>
+  <p><a href="https://baxterpearson.co.uk" target="_blank" rel="noopener">baxterpearson.co.uk</a></p>
+  <p class="small">&copy; Baxter Pearson 2026</p>
+  <form method="dialog"><button>CLOSE</button></form>
+</dialog>
 <select id="dropdown" size="8" hidden></select>
 <script src="~/lib/signalr.min.js"></script>
 <script src="~/js/app.js" asp-append-version="true"></script>

@@ -48,6 +48,13 @@ body.crt #scan { display:block; }
 body.crt:not(.rgb) #term { text-shadow:0 0 5px var(--fg); }
 #status { display:flex; justify-content:space-between; gap:12px; padding:3px 10px; border-top:1px solid var(--dim); font-size:12px; }
 #st-brand { flex:none; }
+#about { color:var(--fg); background:var(--bg); border:1px solid var(--fg); padding:16px 22px; max-width:min(440px, 90vw); font:inherit; }
+#about::backdrop { background:rgba(0,0,0,.6); }
+#about h2 { margin:0 0 10px; font-size:16px; letter-spacing:1px; }
+#about p { margin:8px 0; line-height:1.4; }
+#about .small { color:var(--dim); font-size:12px; }
+#about a { color:var(--fg); }
+#about form { text-align:right; margin-top:12px; }
 #st-brand a { color:var(--dim); text-decoration:none; }
 #st-brand a:hover, #st-brand a:focus-visible { color:var(--fg); text-decoration:underline; }
 #status span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
