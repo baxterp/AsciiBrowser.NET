@@ -23,7 +23,12 @@ input[type=range] { width:70px; accent-color:var(--fg); }
 #term { font-family:inherit; margin:0; padding:4px 6px; outline:none; white-space:pre; color:var(--fg); cursor:default; display:inline-block; min-width:100%; min-height:100%; }
 #term .row { height:var(--lh); }
 #term span { white-space:pre; }
-#term span.px { display:inline-block; height:var(--lh); vertical-align:top; overflow:hidden; text-shadow:none !important; }
+#imgs { position:absolute; inset:0; pointer-events:none; overflow:hidden; }
+#imgs pre.img { position:absolute; margin:0; font-family:inherit; white-space:pre; color:var(--fg); }
+#imgs .row { height:var(--lh); }
+#imgs span { white-space:pre; }
+body.rgb #imgs pre.img { color:var(--pagefg, #111); }
+#term span.px, #imgs span.px { display:inline-block; height:var(--lh); vertical-align:top; overflow:hidden; text-shadow:none !important; }
 #term span.big { display:inline-block; position:relative; height:var(--lh); vertical-align:top; }
 #term span.big > span { position:absolute; left:0; top:50%; transform:translateY(-50%); line-height:1; }
 #term .u.big > span { text-decoration:underline; }

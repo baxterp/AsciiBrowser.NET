@@ -79,6 +79,38 @@ function fitFont() {
   term.style.setProperty("--lh", (cw * 2) + "px");
   term.style.lineHeight = (cw * 2) + "px";
   state.cw = cw; state.lh = cw * 2;
+  for (const { el, m } of placed) placeImg(el, m);
+}
+
+// Pictures drawn in a smaller font (the "Detail" option) are laid over the cells they cover. The server sends each picture's
+// lines once; later frames only name it by key.
+let placed = [];
+const imgCache = new Map();
+const imgLayer = $("imgs");
+function placeImg(el, m) {
+  const k = m.k, fs = parseFloat(term.style.fontSize) / k, lh = state.lh / k;
+  el.style.left = (6 + m.c * state.cw) + "px"; el.style.top = (4 + m.r * state.lh) + "px";
+  el.style.fontSize = fs + "px"; el.style.lineHeight = lh + "px"; el.style.setProperty("--lh", lh + "px");
+}
+function applyImgs(list) {
+  const next = new Map(), now = [];
+  for (const m of list || []) {
+    let el = (next.get(m.key) || imgCache.get(m.key));
+    if (!el) {
+      if (!m.lines) { cmd("Resync"); return; }                 // a picture this page never received
+      el = document.createElement("pre"); el.className = "img";
+      el.replaceChildren(...m.lines.map(rowEl));
+    } else if (next.has(m.key)) {
+      el = el.cloneNode(true);                                  // the same picture twice on the page
+    }
+    if (!next.has(m.key)) next.set(m.key, el);
+    now.push({ el, m });
+  }
+  imgCache.clear();
+  for (const [k, el] of next) imgCache.set(k, el);
+  placed = now;
+  for (const { el, m } of now) placeImg(el, m);
+  imgLayer.replaceChildren(...now.map(x => x.el));
 }
 
 function rowEl(runs) {
@@ -114,6 +146,7 @@ function apply(p) {
   }
   state.id = p.id;
   state.rows = p.nRows;
+  applyImgs(p.imgs);
 }
 
 // The tab (and the desktop app's window) shows the icon of the page being viewed.
@@ -150,7 +183,7 @@ function showError(msg) { const e = $("error"); e.hidden = false; e.textContent 
 
 // ---------- controls ----------
 function syncControls(cfg) {
-  for (const k of ["mode", "color", "charset", "palette", "brightness", "contrast"]) {
+  for (const k of ["mode", "color", "charset", "palette", "brightness", "contrast", "detail"]) {
     const el = $(k); if (el && document.activeElement !== el && String(el.value) !== String(cfg[k])) el.value = cfg[k];
   }
   $("invert").checked = !!cfg.invert;
@@ -162,6 +195,7 @@ const go = () => { const u = $("url").value.trim(); if (u) { cmd("Navigate", u);
 $("go").onclick = go; $("url").onkeydown = e => { if (e.key === "Enter") go(); };
 $("full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : $("app").requestFullscreen();
 for (const k of ["mode", "color", "charset", "palette"]) $(k).onchange = e => cmd("Settings", { [k]: e.target.value });
+$("detail").onchange = e => cmd("Settings", { detail: parseInt(e.target.value, 10) });
 for (const k of ["brightness", "contrast"]) $(k).onchange = e => cmd("Settings", { [k]: parseFloat(e.target.value) });
 $("invert").onchange = e => cmd("Settings", { invert: e.target.checked });
 $("theme").onchange = e => { document.body.className = document.body.className.replace(/theme-\w+/, "theme-" + e.target.value); };

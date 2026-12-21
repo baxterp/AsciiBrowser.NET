@@ -23,6 +23,9 @@ public sealed class BrowserSession : IAsyncDisposable
         "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Shift+Tab",
     };
 
+    /// <summary>The most characters one image may use at higher detail (a 100 x 30 cell image at 2 x 2 is 12,000).</summary>
+    private const int MaxDetailChars = 40_000;
+
     private const string StartHtml = @"<!doctype html><html><head><meta charset='utf-8'><title>ASCII Browser - Start</title>
 <style>body{font:16px Arial,sans-serif;margin:16px;color:#222;background:#fff}h1{margin:0 0 8px}
 .box{border:1px solid #444;padding:8px 16px;margin:12px 0}input[type=text]{width:360px}</style></head><body>
@@ -59,10 +62,11 @@ public sealed class BrowserSession : IAsyncDisposable
     private int _frameId;
     private int _sentId = -1;
     private List<string> _sentRows = new();
+    private HashSet<string> _sentImages = new();
     private Dictionary<string, Region> _regions = new();
     private ExtractResult? _meta;
     private TimingInfo _timing = new();
-    private readonly Dictionary<string, ArtCell[][]> _artCache = new();
+    private readonly Dictionary<string, ArtImage> _artCache = new();
     private readonly Queue<string> _artOrder = new();
 
     public string Id { get; }
@@ -514,12 +518,11 @@ public sealed class BrowserSession : IAsyncDisposable
         public int Height;
     }
 
-    private async Task<Dictionary<ExtractItem, ArtCell[][]>> BuildArtAsync(ExtractResult data, RenderSettings cfg, Stopwatch artTimer)
+    private async Task<Dictionary<ExtractItem, ArtImage>> BuildArtAsync(ExtractResult data, RenderSettings cfg, Stopwatch artTimer)
     {
-        var art = new Dictionary<ExtractItem, ArtCell[][]>();
+        var art = new Dictionary<ExtractItem, ArtImage>();
         if (cfg.Mode == "semantic") return art;
 
-        var (sx, sy) = ImageAscii.SamplesPerCell(cfg);
         var shot = new ShotInfo();
 
         foreach (var it in data.Items)
@@ -532,13 +535,18 @@ public sealed class BrowserSession : IAsyncDisposable
             int nc = Math.Min(dc + 1, cfg.Cols - c0);
             if (nr <= 0 || nc <= 0 || nr * nc > 400 * 200) continue;
 
+            // Detail: each cell is drawn as k x k smaller characters. Large images drop back a step so a frame stays cheap.
+            int k = Math.Clamp(cfg.Detail, 1, 3);
+            while (k > 1 && (long)nr * nc * k * k > MaxDetailChars) k--;
+            var (sx, sy) = ImageAscii.SamplesPerCell(cfg, k);
+
             bool light = ImageAscii.IsLight(BackgroundBehind(data, it));
 
             bool clipped = it.Cut || it.X < 0 || it.Y < 0 || it.X + it.W > cfg.Cols * CellMetrics.W || it.Y + it.H > cfg.Rows * CellMetrics.H;
             string? key = null;
             if (it.Tag == "img" && !string.IsNullOrEmpty(it.Src) && !clipped)
             {
-                key = string.Join("|", it.Src, nr, nc, cfg.Palette, cfg.Charset, cfg.Color, light, cfg.Brightness, cfg.Contrast, cfg.Invert);
+                key = string.Join("|", it.Src, nr, nc, cfg.Palette, cfg.Charset, cfg.Color, light, cfg.Brightness, cfg.Contrast, cfg.Invert, k);
                 if (_artCache.TryGetValue(key, out var cached))
                 {
                     _metrics.AddCache(true);
@@ -562,8 +570,8 @@ public sealed class BrowserSession : IAsyncDisposable
                 double x1 = Math.Min(shot.Width, Math.Floor(it.X + it.W)), y1 = Math.Min(shot.Height, Math.Floor(it.Y + it.H));
                 if (x1 <= x0 || y1 <= y0) continue;
 
-                var px = await _sampler!.SampleAsync(x0, y0, x1 - x0, y1 - y0, nc * sx, nr * sy);
-                var cells = ImageAscii.Convert(px, nc, nr, cfg, light);
+                var px = await _sampler!.SampleAsync(x0, y0, x1 - x0, y1 - y0, nc * k * sx, nr * k * sy);
+                var cells = new ArtImage(ImageAscii.Convert(px, nc * k, nr * k, cfg, light, k), k);
                 art[it] = cells;
 
                 if (key != null)
@@ -702,7 +710,21 @@ public sealed class BrowserSession : IAsyncDisposable
             regions[kv.Key] = new RegionInfo { K = kv.Value.Kind, Href = kv.Value.Href, Opts = kv.Value.Opts, Sel = kv.Value.Sel };
         }
 
-        int bytes = changed.Values.Sum(r => r.Sum(run => ((string)run[0]!).Length));
+        // Pictures in a smaller font: the page keeps the ones it has by key, so a picture's lines are only sent once.
+        var imgs = new List<ImageOverlay>();
+        var sentNow = new HashSet<string>();
+        int imageBytes = 0;
+        foreach (var o in grid.Overlays)
+        {
+            var key = Sha(JsonSerializer.Serialize(o.Lines))[..16];
+            bool known = !full && _sentImages.Contains(key);
+            sentNow.Add(key);
+            imgs.Add(new ImageOverlay { Key = key, R = o.R, C = o.C, Rows = o.Rows, Cols = o.Cols, K = o.K, Lines = known ? null : o.Lines });
+            if (!known) imageBytes += o.Lines.Sum(l => l.Sum(run => ((string)run[0]!).Length));
+        }
+        _sentImages = sentNow;
+
+        int bytes = changed.Values.Sum(r => r.Sum(run => ((string)run[0]!).Length)) + imageBytes;
         _metrics.AddFrameBytes(bytes);
 
         return new FramePayload
@@ -711,6 +733,7 @@ public sealed class BrowserSession : IAsyncDisposable
             Full = full,
             Rows = changed,
             Regions = regions,
+            Imgs = imgs,
             Cols = Settings.Cols,
             NRows = Settings.Rows,
             Bytes = bytes,

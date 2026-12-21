@@ -33,6 +33,19 @@ public sealed class RegionInfo
     public int Sel { get; set; }
 }
 
+/// <summary>A picture drawn in a smaller font than the page, laid over the cells it covers (see RenderSettings.Detail). The
+/// page keeps pictures it has already received by Key, so Lines is only sent the first time.</summary>
+public sealed class ImageOverlay
+{
+    public string Key { get; set; } = "";
+    public int R { get; set; }          // first cell row and column
+    public int C { get; set; }
+    public int Rows { get; set; }       // size in cells
+    public int Cols { get; set; }
+    public int K { get; set; }          // characters per cell, across and down
+    public List<List<object?[]>>? Lines { get; set; }       // Rows * K lines of runs, in the same form as the page's rows
+}
+
 /// <summary>One frame pushed over SignalR. Rows only contains rows that changed unless Full is true.
 /// Each row is a list of runs: [text, foreground, background, flags(1 bold, 2 underline, 4 inverse), regionId].</summary>
 public sealed class FramePayload
@@ -42,6 +55,7 @@ public sealed class FramePayload
     public bool Unchanged { get; set; }
     public Dictionary<int, List<object?[]>>? Rows { get; set; }
     public Dictionary<string, RegionInfo>? Regions { get; set; }
+    public List<ImageOverlay>? Imgs { get; set; }
     public int Cols { get; set; }
     public int NRows { get; set; }
     public int Bytes { get; set; }

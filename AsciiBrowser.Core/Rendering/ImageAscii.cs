@@ -5,6 +5,10 @@ namespace AsciiBrowser.Core.Rendering;
 /// <summary>One cell of converted image. <paramref name="BgHex"/> is only set by the half-block (HD) palette.</summary>
 public readonly record struct ArtCell(string Ch, string? Hex, string? BgHex = null);
 
+/// <summary>A converted image. When <paramref name="K"/> is above 1, <paramref name="Cells"/> has K x K characters for each
+/// cell the image covers, to be drawn in a font K times smaller.</summary>
+public sealed record ArtImage(ArtCell[][] Cells, int K);
+
 /// <summary>Converts pixels to character art. The text palettes pick a character from a density ramp by brightness (the idea of
 /// the Python "ASCII Magic" library), or a line character where the cell holds a clear edge. The HD palette shows two pixels per
 /// cell with half-block characters.</summary>
@@ -44,7 +48,7 @@ public static class ImageAscii
     private static bool HalfBlocks(RenderSettings cfg) => cfg.Palette == "hd" && cfg.Charset != "ascii";
 
     /// <summary>How many pixels across and down <see cref="Convert"/> needs for each character cell.</summary>
-    public static (int X, int Y) SamplesPerCell(RenderSettings cfg) => HalfBlocks(cfg) ? (1, 2) : (3, 6);
+    public static (int X, int Y) SamplesPerCell(RenderSettings cfg, int k = 1) => HalfBlocks(cfg) ? (1, 2) : k > 1 ? (2, 4) : (3, 6);
 
     /// <summary>True if a "#rrggbb" background is light, so that ink on it has to be dark.</summary>
     public static bool IsLight(string? hex) =>
@@ -52,9 +56,9 @@ public static class ImageAscii
         && new Rgb(n >> 16, (n >> 8) & 255, n & 255).Lum > 0.5;
 
     /// <summary>rgba: the image at <see cref="SamplesPerCell"/> resolution, 4 bytes a pixel, row-major.</summary>
-    public static ArtCell[][] Convert(byte[] rgba, int cols, int rows, RenderSettings cfg, bool lightBackground)
+    public static ArtCell[][] Convert(byte[] rgba, int cols, int rows, RenderSettings cfg, bool lightBackground, int k = 1)
     {
-        var (sx, sy) = SamplesPerCell(cfg);
+        var (sx, sy) = SamplesPerCell(cfg, k);
         int width = cols * sx, height = rows * sy;
         bool colour = cfg.Color == "rgb", hd = HalfBlocks(cfg);
         // The ramp runs from no ink to most ink. On a light background ink is dark, so it follows darkness instead.

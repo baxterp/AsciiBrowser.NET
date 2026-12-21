@@ -8,11 +8,15 @@ public sealed class RenderSettings
     public int Cols { get; set; } = 120;                // fitted to the window or screen showing the session
     public int Rows { get; set; } = 40;
     public string Charset { get; set; } = "unicode";    // unicode | ascii
-    public string Color { get; set; } = "rgb";          // theme | rgb
-    public string Palette { get; set; } = "hd";         // classic | magic | detailed | blocks | hd
+    public string Color { get; set; } = "theme";        // theme | rgb
+    public string Palette { get; set; } = "detailed";       // classic | magic | detailed | blocks | hd
     public double Brightness { get; set; } = 1.0;
     public double Contrast { get; set; } = 1.0;
     public bool Invert { get; set; }
+
+    /// <summary>Image detail: each character cell of an image is drawn as Detail x Detail smaller characters, in a font that many
+    /// times smaller (1 is the normal size). The rest of the page is unaffected.</summary>
+    public int Detail { get; set; } = 2;
 
     public RenderSettings Clone() => (RenderSettings)MemberwiseClone();
 
@@ -45,6 +49,7 @@ public sealed class RenderSettings
                 case "palette": if (v.ValueKind == JsonValueKind.String && Palettes.Contains(v.GetString()!)) Palette = v.GetString()!; break;
                 case "brightness": if (v.ValueKind == JsonValueKind.Number) Brightness = Math.Clamp(v.GetDouble(), 0.2, 3.0); break;
                 case "contrast": if (v.ValueKind == JsonValueKind.Number) Contrast = Math.Clamp(v.GetDouble(), 0.2, 3.0); break;
+                case "detail": if (v.ValueKind == JsonValueKind.Number) Detail = Math.Clamp(v.GetInt32(), 1, 3); break;
                 case "invert": if (v.ValueKind == JsonValueKind.True || v.ValueKind == JsonValueKind.False) Invert = v.GetBoolean(); break;
             }
         }

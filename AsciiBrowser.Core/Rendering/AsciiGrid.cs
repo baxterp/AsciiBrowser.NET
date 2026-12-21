@@ -36,6 +36,9 @@ public sealed class Region
     public int Sel;
 }
 
+/// <summary>A picture laid over the grid: its first cell, its size in cells, characters per cell (K) and the K*Rows lines of runs.</summary>
+public sealed record GridOverlay(int R, int C, int Rows, int Cols, int K, List<List<object?[]>> Lines);
+
 /// <summary>The virtual terminal framebuffer.</summary>
 public sealed class AsciiGrid
 {
@@ -58,6 +61,9 @@ public sealed class AsciiGrid
     public bool AsciiOnly { get; }
     public Cell[][] Cells { get; }
     public Dictionary<string, Region> Regions { get; } = new();
+
+    /// <summary>Pictures drawn in a smaller font over the grid, in painting order.</summary>
+    public List<GridOverlay> Overlays { get; } = new();
 
     public string RuleChar => AsciiOnly ? "-" : "\u2500";
 

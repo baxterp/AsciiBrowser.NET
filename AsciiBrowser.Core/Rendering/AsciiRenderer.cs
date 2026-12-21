@@ -21,11 +21,12 @@ public static class AsciiRenderer
         return (r0, c0, Math.Max(0, r1 - r0), Math.Max(0, c1 - c0));
     }
 
-    public static AsciiGrid Compose(ExtractResult data, RenderSettings cfg, IReadOnlyDictionary<ExtractItem, ArtCell[][]> art)
+    public static AsciiGrid Compose(ExtractResult data, RenderSettings cfg, IReadOnlyDictionary<ExtractItem, ArtImage> art)
     {
         int cols = cfg.Cols, rows = cfg.Rows;
         bool rgb = cfg.Color == "rgb";
         var g = new AsciiGrid(cols, rows, cfg.Charset == "ascii", rgb);
+        var pictures = new List<(int R, int C, int Rows, int Cols, ArtImage Art)>();
 
         foreach (var it in data.Items)
         {
@@ -96,8 +97,25 @@ public static class AsciiRenderer
                     int nc = Math.Min(dc + 1, cols - c0);
                     if (nr <= 0 || nc <= 0) break;
 
-                    if (art.TryGetValue(it, out var cells))
+                    if (art.TryGetValue(it, out var image) && image.K > 1)
                     {
+                        // Drawn later as an overlay in a smaller font. The cells beneath are left blank, except where text lands.
+                        pictures.Add((r0, c0, nr, nc, image));
+                        for (int rr = 0; rr < nr; rr++)
+                        {
+                            for (int cc = 0; cc < nc; cc++)
+                            {
+                                int gr = r0 + rr, gc = c0 + cc;
+                                if (gr < 0 || gr >= rows || gc < 0 || gc >= cols) continue;
+                                var cell = g.Cells[gr][gc];
+                                if (cell.K == 2) continue;
+                                cell.Ch = " "; cell.Fg = null; cell.Pixels = false; cell.K = 1;
+                            }
+                        }
+                    }
+                    else if (art.TryGetValue(it, out image))
+                    {
+                        var cells = image.Cells;
                         for (int rr = 0; rr < nr && rr < cells.Length; rr++)
                         {
                             for (int cc = 0; cc < nc && cc < cells[rr].Length; cc++)
@@ -133,7 +151,58 @@ public static class AsciiRenderer
                     break;
             }
         }
+        foreach (var p in pictures) AddOverlay(g, p.R, p.C, p.Rows, p.Cols, p.Art);
         return g;
+    }
+
+    /// <summary>Turns a picture into an overlay. Cells that something else was drawn on top of (text, borders, later backgrounds)
+    /// become holes, so the overlay never hides them; text over a picture gets a plain backing it can be read against.</summary>
+    private static void AddOverlay(AsciiGrid g, int r0, int c0, int nr, int nc, ArtImage art)
+    {
+        int k = art.K;
+        int rowFrom = Math.Max(0, -r0), rowTo = Math.Min(nr, g.Rows - r0);
+        int colFrom = Math.Max(0, -c0), colTo = Math.Min(nc, g.Cols - c0);
+        if (rowTo <= rowFrom || colTo <= colFrom) return;
+
+        var lines = new List<List<object?[]>>();
+        for (int rr = rowFrom; rr < rowTo; rr++)
+        {
+            for (int sub = 0; sub < k; sub++)
+            {
+                var runs = new List<object?[]>();
+                var sb = new StringBuilder();
+                string? fg = null, bg = null;
+                void Flush()
+                {
+                    if (sb.Length > 0) runs.Add(new object?[] { sb.ToString(), fg, bg, 0, null });
+                    sb.Clear();
+                }
+                var source = art.Cells[rr * k + sub];
+                for (int cc = colFrom; cc < colTo; cc++)
+                {
+                    var cell = g.Cells[r0 + rr][c0 + cc];
+                    bool shown = cell.K == 1 && cell.Ch == " ";
+                    if (!shown && cell.K == 2 && g.Rgb && cell.Bg == null && cell.Fg != null)
+                        cell.Bg = ImageAscii.IsLight(cell.Fg) ? "#181818" : "#f0f0f0";
+                    for (int s = 0; s < k; s++)
+                    {
+                        string ch = " ";
+                        string? f = null, b = null;
+                        if (shown && cc * k + s < source.Length)
+                        {
+                            var a = source[cc * k + s];
+                            ch = a.Ch; f = g.Fg(a.Hex); b = g.Rgb ? a.BgHex : null;
+                        }
+                        if (sb.Length > 0 && (f != fg || b != bg)) Flush();
+                        if (sb.Length == 0) { fg = f; bg = b; }
+                        sb.Append(ch);
+                    }
+                }
+                Flush();
+                lines.Add(runs);
+            }
+        }
+        g.Overlays.Add(new GridOverlay(r0 + rowFrom, c0 + colFrom, rowTo - rowFrom, colTo - colFrom, k, lines));
     }
 
     private static string Center(string s, int width)
