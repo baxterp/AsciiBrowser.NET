@@ -75,10 +75,19 @@ public partial class MainWindow : Window
             core.FaviconChanged += async (_, _) => await UpdateIconAsync(core);
             core.DocumentTitleChanged += (_, _) => Title = string.IsNullOrEmpty(core.DocumentTitle) ? "ASCII Browser" : core.DocumentTitle;
             // The window only ever shows the ASCII Browser page; browsing happens in the engine.
-            core.NavigationStarting += (_, e) => e.Cancel = !IsHome(e.Uri);
+            core.NavigationStarting += (_, e) =>
+            {
+                if (IsHome(e.Uri)) return;
+                e.Cancel = true;
+                OpenCredit(e.Uri);
+            };
             // The page's full screen button only fills the browser control; the window has to follow it.
             core.ContainsFullScreenElementChanged += (_, _) => SetFullScreen(core.ContainsFullScreenElement);
-            core.NewWindowRequested += (_, e) => e.Handled = true;
+            core.NewWindowRequested += (_, e) =>
+            {
+                e.Handled = true;
+                OpenCredit(e.Uri);
+            };
             core.NavigationCompleted += OnNavigationCompleted;
             core.SetVirtualHostNameToFolderMapping(Host, Path.Combine(AppContext.BaseDirectory, "wwwroot"), CoreWebView2HostResourceAccessKind.Allow);
             core.AddWebResourceRequestedFilter($"https://{Host}/api/*", CoreWebView2WebResourceContext.All);
@@ -151,6 +160,14 @@ public partial class MainWindow : Window
         using var stream = typeof(MainWindow).Assembly.GetManifestResourceStream("shell.js")!;
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
+    }
+
+    /// <summary>The credit link is the only address that leaves the window, and it opens in the user's own browser.</summary>
+    private static void OpenCredit(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps || u.Host != "baxterpearson.co.uk") return;
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true }); }
+        catch (Exception) { /* no default browser: nothing to do */ }
     }
 
     private static bool IsHome(string url) =>

@@ -1,0 +1,10 @@
+<Project>
+  <!-- Shared assembly information for every project in the solution. -->
+  <PropertyGroup>
+    <Authors>Baxter Pearson</Authors>
+    <Company>Baxter Pearson</Company>
+    <Product>ASCII Browser</Product>
+    <Copyright>Copyright (c) Baxter Pearson 2026</Copyright>
+    <PackageProjectUrl>https://baxterpearson.co.uk</PackageProjectUrl>
+  </PropertyGroup>
+</Project>
