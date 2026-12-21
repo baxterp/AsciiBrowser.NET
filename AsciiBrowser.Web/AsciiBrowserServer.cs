@@ -1,11 +1,10 @@
 using AsciiBrowser.Web.Hubs;
 using AsciiBrowser.Core.Options;
 using AsciiBrowser.Core.Services;
-using AsciiBrowser.Web.Services;
 
 namespace AsciiBrowser.Web;
 
-/// <summary>Builds the web application. Used by this project's Program and by the desktop app, which hosts it in-process.</summary>
+/// <summary>Builds the web application. Used by this project's Program; the browsing itself is done by AsciiBrowser.Core.</summary>
 public static class AsciiBrowserServer
 {
     /// <param name="first">Adds middleware that must run before everything else, such as the desktop app's access check.</param>
@@ -15,11 +14,10 @@ public static class AsciiBrowserServer
         builder.Services.AddControllersWithViews();
         builder.Services.AddSignalR();
 
+        // The engine (sessions, Chromium, idle cleanup, change detection) lives in AsciiBrowser.Core and is shared with the desktop app.
         builder.Services.AddSingleton<RenderMetrics>();
-        builder.Services.AddSingleton<ChromiumHost>();
-        builder.Services.AddSingleton<SessionManager>();
-        builder.Services.AddHostedService<SessionReaper>();
-        builder.Services.AddHostedService<FramePump>();
+        builder.Services.AddSingleton<BrowserEngine>();
+        builder.Services.AddSingleton<HubConnections>();
 
         var app = builder.Build();
         first?.Invoke(app);

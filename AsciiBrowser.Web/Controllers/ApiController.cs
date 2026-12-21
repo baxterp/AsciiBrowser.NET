@@ -1,5 +1,4 @@
 using AsciiBrowser.Core.Services;
-using AsciiBrowser.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AsciiBrowser.Web.Controllers;
@@ -8,13 +7,11 @@ namespace AsciiBrowser.Web.Controllers;
 [Route("api")]
 public class ApiController : ControllerBase
 {
-    private readonly SessionManager _sessions;
-    private readonly RenderMetrics _metrics;
+    private readonly BrowserEngine _engine;
 
-    public ApiController(SessionManager sessions, RenderMetrics metrics)
+    public ApiController(BrowserEngine engine)
     {
-        _sessions = sessions;
-        _metrics = metrics;
+        _engine = engine;
     }
 
     /// <summary>Interrupts a page load. This is a plain HTTP call because the hub processes one command at a time.</summary>
@@ -22,7 +19,7 @@ public class ApiController : ControllerBase
     public IActionResult Stop([FromQuery] string sid)
     {
         if (!SessionManager.IsValidId(sid)) return BadRequest();
-        _sessions.Stop(sid);
+        _engine.Stop(sid);
         return Ok();
     }
 
@@ -39,7 +36,7 @@ public class ApiController : ControllerBase
         if (!SessionManager.IsValidId(sid)) return BadRequest();
         try
         {
-            if (_sessions.Find(sid) is not { } session || await session.FaviconAsync() is not { } icon) return NoIcon();
+            if (await _engine.FaviconAsync(sid) is not { } icon) return NoIcon();
             // The bytes come from another site: never let them run as a document of this one (an SVG can hold script).
             Response.Headers.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
             Response.Headers.XContentTypeOptions = "nosniff";
@@ -52,5 +49,5 @@ public class ApiController : ControllerBase
     }
 
     [HttpGet("metrics")]
-    public IActionResult Metrics() => Ok(_metrics.Snapshot(_sessions.Count));
+    public IActionResult Metrics() => Ok(_engine.MetricsSnapshot());
 }
